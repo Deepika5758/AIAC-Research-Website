@@ -474,40 +474,7 @@
     }
   ];
 
-  // 3. Mock Dashboard High-Level Statistics
-  const MOCK_DASHBOARD_STATS = {
-    overview: {
-      total_users: 24,
-      active_users: 20,
-      pending_review_users: 3,
-      suspended_users: 1,
-      total_applications: 32,
-      pending_applications: 12,
-      active_pods: 6,
-      average_milestone_progress: 54,
-      live_projects: 14
-    },
-    role_distribution: {
-      Admin: 2,
-      Faculty: 2,
-      'Pod Lead': 6,
-      Scholar: 8,
-      Student: 6
-    },
-    status_distribution: {
-      active: 20,
-      pending: 3,
-      suspended: 1
-    },
-    project_status_distribution: {
-      Active: 7,
-      Validating: 4,
-      Proposed: 2,
-      Published: 1
-    }
-  };
-
-  // 4. Mock Recent Activity / Audit Log Records
+  // 3. Mock Recent Activity / Audit Log Records
   const MOCK_RECENT_ACTIVITY = [
     {
       id: 'act-001',
@@ -515,7 +482,6 @@
       action: 'updated milestone progress',
       target: 'Pod 01: Stage 2 (40% Complete)',
       category: 'pod',
-      timestamp: '12 minutes ago',
       time_iso: '2026-11-06T19:50:00Z'
     },
     {
@@ -524,7 +490,6 @@
       action: 'promoted user role',
       target: 'Aditi Sundaram -> Scholar',
       category: 'user',
-      timestamp: '1 hour ago',
       time_iso: '2026-11-06T19:00:00Z'
     },
     {
@@ -533,7 +498,6 @@
       action: 'approved technical report',
       target: 'AIAC-TR-2026-01 (Kannada Morphology)',
       category: 'output',
-      timestamp: '3 hours ago',
       time_iso: '2026-11-06T17:00:00Z'
     },
     {
@@ -542,7 +506,6 @@
       action: 'submitted intake application',
       target: 'Application #AIAC-1730902800',
       category: 'intake',
-      timestamp: '5 hours ago',
       time_iso: '2026-11-06T15:00:00Z'
     },
     {
@@ -551,7 +514,6 @@
       action: 'pushed new benchmark suite',
       target: 'LangGraph Deterministic Tool Calling',
       category: 'project',
-      timestamp: '1 day ago',
       time_iso: '2026-11-05T18:00:00Z'
     },
     {
@@ -560,7 +522,6 @@
       action: 'configured GPU telemetry',
       target: 'Prometheus Node Exporter on Jetson Box',
       category: 'system',
-      timestamp: '2 days ago',
       time_iso: '2026-11-04T11:30:00Z'
     },
     {
@@ -569,12 +530,33 @@
       action: 'flagged security policy exception',
       target: 'User #usr-016 (Rohit C. Patil) suspended',
       category: 'security',
-      timestamp: '3 days ago',
       time_iso: '2026-11-03T14:10:00Z'
     }
   ];
 
-  // 5. Mock Research Pods Overview (Aligning with public pods-data.js)
+  // 5. Fictional intake applications for dashboard-only demonstration.
+  const MOCK_APPLICATIONS = [
+    { id: 'app-demo-001', applicant_label: 'Demo Applicant 01', pod_name: 'Pod 01: Regional NLP', status: 'Pending', submitted_at: '2026-11-06T14:30:00Z' },
+    { id: 'app-demo-002', applicant_label: 'Demo Applicant 02', pod_name: 'Pod 02: Edge AI & Vision', status: 'Under Review', submitted_at: '2026-11-06T12:10:00Z' },
+    { id: 'app-demo-003', applicant_label: 'Demo Applicant 03', pod_name: 'Pod 03: Agentic AI', status: 'Approved', submitted_at: '2026-11-05T16:45:00Z' },
+    { id: 'app-demo-004', applicant_label: 'Demo Applicant 04', pod_name: 'Pod 04: Healthcare & Bio-Signals', status: 'Rejected', submitted_at: '2026-11-05T10:20:00Z' },
+    { id: 'app-demo-005', applicant_label: 'Demo Applicant 05', pod_name: 'Pod 05: Secure AI', status: 'Pending', submitted_at: '2026-11-04T15:35:00Z' },
+    { id: 'app-demo-006', applicant_label: 'Demo Applicant 06', pod_name: 'Pod 06: Systems & HPC', status: 'Under Review', submitted_at: '2026-11-04T09:05:00Z' },
+    { id: 'app-demo-007', applicant_label: 'Demo Applicant 07', pod_name: 'Pod 01: Regional NLP', status: 'Approved', submitted_at: '2026-11-03T13:40:00Z' },
+    { id: 'app-demo-008', applicant_label: 'Demo Applicant 08', pod_name: 'Pod 03: Agentic AI', status: 'Pending', submitted_at: '2026-11-02T11:15:00Z' }
+  ];
+
+  // 6. Fictional research outputs for dashboard-only demonstration.
+  const MOCK_OUTPUTS = [
+    { id: 'out-demo-001', title: 'Kannada Morphology Benchmark Report', status: 'Published', updated_at: '2026-11-06T17:00:00Z' },
+    { id: 'out-demo-002', title: 'Jetson Vision Latency Study', status: 'Published', updated_at: '2026-11-05T13:20:00Z' },
+    { id: 'out-demo-003', title: 'Deterministic Agent Evaluation Draft', status: 'Under Review', updated_at: '2026-11-04T18:10:00Z' },
+    { id: 'out-demo-004', title: 'ECG Anomaly Detection Poster', status: 'Draft', updated_at: '2026-11-03T12:30:00Z' },
+    { id: 'out-demo-005', title: 'Adversarial Defense Reproducibility Notes', status: 'Published', updated_at: '2026-11-02T15:45:00Z' },
+    { id: 'out-demo-006', title: 'CUDA Telemetry Operating Guide', status: 'Published', updated_at: '2026-11-01T10:25:00Z' }
+  ];
+
+  // 7. Mock Research Pods Overview (Aligning with public pods-data.js)
   const MOCK_RESEARCH_PODS = [
     {
       id: 'pod-01',
@@ -644,7 +626,7 @@
     }
   ];
 
-  // 6. Mock Research Projects Registry (Aligning with public projects-data.js)
+  // 8. Mock Research Projects Registry (Aligning with public projects-data.js)
   const MOCK_RESEARCH_PROJECTS = [
     {
       id: 'proj-01-kannada-ner',
@@ -711,7 +693,7 @@
     }
   ];
 
-  // 7. Helper Data Access Functions (Clean & Beginner-Friendly)
+  // 9. Helper Data Access Functions (Clean & Beginner-Friendly)
   return {
     isMock: true,
     version: '1.0.0-mock',
@@ -739,7 +721,41 @@
 
     // Dashboard & Metrics
     getDashboardStats: function () {
-      return JSON.parse(JSON.stringify(MOCK_DASHBOARD_STATS));
+      var users = JSON.parse(JSON.stringify(MOCK_USERS));
+      var pods = JSON.parse(JSON.stringify(MOCK_RESEARCH_PODS));
+      var projects = JSON.parse(JSON.stringify(MOCK_RESEARCH_PROJECTS));
+      var applications = JSON.parse(JSON.stringify(MOCK_APPLICATIONS));
+      var outputs = JSON.parse(JSON.stringify(MOCK_OUTPUTS));
+      var countBy = function (records, key, value) {
+        return records.filter(function (record) {
+          return record[key] === value;
+        }).length;
+      };
+      var applicationStatusCounts = {
+        Pending: countBy(applications, 'status', 'Pending'),
+        'Under Review': countBy(applications, 'status', 'Under Review'),
+        Approved: countBy(applications, 'status', 'Approved'),
+        Rejected: countBy(applications, 'status', 'Rejected')
+      };
+      var projectStatusCounts = {};
+      projects.forEach(function (project) {
+        projectStatusCounts[project.status] = (projectStatusCounts[project.status] || 0) + 1;
+      });
+
+      return {
+        overview: {
+          total_users: users.length,
+          active_users: countBy(users, 'status', 'active'),
+          pending_applications: applicationStatusCounts.Pending,
+          research_pods: pods.length,
+          active_projects: countBy(projects, 'status', 'Active'),
+          published_outputs: countBy(outputs, 'status', 'Published')
+        },
+        application_status_counts: applicationStatusCounts,
+        project_status_counts: projectStatusCounts,
+        application_status_distribution: applicationStatusCounts,
+        project_status_distribution: projectStatusCounts
+      };
     },
     getRecentActivity: function () {
       return JSON.parse(JSON.stringify(MOCK_RECENT_ACTIVITY));
@@ -751,6 +767,12 @@
     },
     getProjects: function () {
       return JSON.parse(JSON.stringify(MOCK_RESEARCH_PROJECTS));
+    },
+    getApplications: function () {
+      return JSON.parse(JSON.stringify(MOCK_APPLICATIONS));
+    },
+    getOutputs: function () {
+      return JSON.parse(JSON.stringify(MOCK_OUTPUTS));
     }
   };
 });

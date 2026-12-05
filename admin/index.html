@@ -38,6 +38,7 @@
   <script src="../assets/js/theme.js"></script>
 </head>
 <body class="bg-[#f8fafc] text-[#334155] dark:bg-[#060913] dark:text-[#94a3b8] antialiased selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-black">
+  <a href="#admin-main-content" class="admin-skip-link">Skip to dashboard content</a>
 
   <div class="admin-shell">
     <!-- Mobile Sidebar Backdrop Overlay -->
@@ -268,115 +269,79 @@
       <!-- ======================================================================
            3. MAIN CONTENT CANVAS
            ====================================================================== -->
-      <main class="admin-content">
-        <!-- Welcome Section -->
-        <section class="mb-8">
-          <div class="text-[11px] font-mono text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-2 flex items-center gap-2">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            INSTITUTIONAL ADMINISTRATION // CYCLE 2026.1
+      <main id="admin-main-content" class="admin-content" tabindex="-1">
+        <section class="admin-welcome" aria-labelledby="dashboard-welcome-heading">
+          <div class="admin-welcome-copy">
+            <div class="admin-eyebrow"><span aria-hidden="true"></span> Institutional Administration // Cycle 2026.1</div>
+            <h1 id="dashboard-welcome-heading">Welcome to AIAC Administration</h1>
+            <p>Manage research activities, users and institutional resources from one place.</p>
           </div>
-          <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#091124] dark:text-white mb-2">
-            Welcome to AIAC Administration
-          </h1>
-          <p class="text-sm text-[#475569] dark:text-[#94a3b8] max-w-3xl leading-relaxed">
-            Manage research activities, users and institutional resources from one place.
-          </p>
-        </section>
-
-        <!-- Four Simple Navigation Placeholder Cards -->
-        <section aria-labelledby="quick-nav-heading">
-          <h2 id="quick-nav-heading" class="sr-only">Administration Modules</h2>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <!-- Card 1: User Management -->
-            <a href="users.html" class="admin-card group hover:-translate-y-1 hover:border-blue-500/50 hover:shadow-md transition duration-200 flex flex-col justify-between">
-              <div>
-                <div class="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-4 group-hover:scale-105 transition">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-                  </svg>
-                </div>
-                <h3 class="text-base font-semibold text-[#091124] dark:text-white mb-1.5 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition">
-                  User Management
-                </h3>
-                <p class="text-xs text-[#64748b] dark:text-[#94a3b8] leading-relaxed mb-4">
-                  Inspect user accounts, assign roles (Admin, Faculty, Pod Lead, Scholar, Student), and manage status.
-                </p>
-              </div>
-              <div class="pt-3 border-t border-[#e2e8f0] dark:border-[#1e293b] flex items-center justify-between text-xs font-mono font-medium text-blue-600 dark:text-blue-400">
-                <span>Manage Users</span>
-                <span class="group-hover:translate-x-1 transition">→</span>
-              </div>
-            </a>
-
-            <!-- Card 2: Applications -->
-            <a href="applications.html" class="admin-card group hover:-translate-y-1 hover:border-blue-500/50 hover:shadow-md transition duration-200 flex flex-col justify-between">
-              <div>
-                <div class="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-4 group-hover:scale-105 transition">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                </div>
-                <h3 class="text-base font-semibold text-[#091124] dark:text-white mb-1.5 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition">
-                  Applications
-                </h3>
-                <p class="text-xs text-[#64748b] dark:text-[#94a3b8] leading-relaxed mb-4">
-                  Review student intake applications, 48-hour builder evaluation submissions, and candidate pipeline.
-                </p>
-              </div>
-              <div class="pt-3 border-t border-[#e2e8f0] dark:border-[#1e293b] flex items-center justify-between text-xs font-mono font-medium text-emerald-600 dark:text-emerald-400">
-                <span>Review Applications</span>
-                <span class="group-hover:translate-x-1 transition">→</span>
-              </div>
-            </a>
-
-            <!-- Card 3: Research Pods -->
-            <a href="pods.html" class="admin-card group hover:-translate-y-1 hover:border-blue-500/50 hover:shadow-md transition duration-200 flex flex-col justify-between">
-              <div>
-                <div class="w-10 h-10 rounded-lg bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-4 group-hover:scale-105 transition">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-                  </svg>
-                </div>
-                <h3 class="text-base font-semibold text-[#091124] dark:text-white mb-1.5 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition">
-                  Research Pods
-                </h3>
-                <p class="text-xs text-[#64748b] dark:text-[#94a3b8] leading-relaxed mb-4">
-                  Track milestone progressions (0–100%) and tooling resources across the 6 autonomous research squads.
-                </p>
-              </div>
-              <div class="pt-3 border-t border-[#e2e8f0] dark:border-[#1e293b] flex items-center justify-between text-xs font-mono font-medium text-purple-600 dark:text-purple-400">
-                <span>Inspect Pods</span>
-                <span class="group-hover:translate-x-1 transition">→</span>
-              </div>
-            </a>
-
-            <!-- Card 4: Projects -->
-            <a href="projects.html" class="admin-card group hover:-translate-y-1 hover:border-blue-500/50 hover:shadow-md transition duration-200 flex flex-col justify-between">
-              <div>
-                <div class="w-10 h-10 rounded-lg bg-cyan-50 dark:bg-cyan-950/40 text-cyan-600 dark:text-cyan-400 flex items-center justify-center mb-4 group-hover:scale-105 transition">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-                  </svg>
-                </div>
-                <h3 class="text-base font-semibold text-[#091124] dark:text-white mb-1.5 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition">
-                  Projects
-                </h3>
-                <p class="text-xs text-[#64748b] dark:text-[#94a3b8] leading-relaxed mb-4">
-                  Oversee project pipeline cycles, repository links, benchmark reports, and deployment readiness.
-                </p>
-              </div>
-              <div class="pt-3 border-t border-[#e2e8f0] dark:border-[#1e293b] flex items-center justify-between text-xs font-mono font-medium text-cyan-600 dark:text-cyan-400">
-                <span>View Registry</span>
-                <span class="group-hover:translate-x-1 transition">→</span>
-              </div>
-            </a>
+          <div class="admin-welcome-meta">
+            <time id="dashboard-current-date"></time>
+            <span class="admin-demo-notice">DEMO DATA / MOCK DATA</span>
           </div>
         </section>
 
-        <!-- Institutional Footer Strip -->
+        <section aria-labelledby="dashboard-summary-heading">
+          <div class="admin-section-heading">
+            <div>
+              <h2 id="dashboard-summary-heading">Operations Summary</h2>
+              <p>Live values from the fictional in-memory data store</p>
+            </div>
+            <span class="admin-demo-label">Demo</span>
+          </div>
+          <div id="dashboard-stat-grid" class="admin-stat-grid" aria-live="polite"></div>
+        </section>
+
+        <section class="admin-dashboard-overviews" aria-label="Research and application overview">
+          <article class="admin-card" aria-labelledby="application-overview-heading">
+            <div class="admin-card-header">
+              <div>
+                <p class="admin-card-kicker">Intake pipeline</p>
+                <h2 id="application-overview-heading" class="admin-card-title">Application Overview</h2>
+              </div>
+              <span class="admin-demo-label">Demo</span>
+            </div>
+            <div id="application-overview"></div>
+          </article>
+
+          <article class="admin-card" aria-labelledby="research-overview-heading">
+            <div class="admin-card-header">
+              <div>
+                <p class="admin-card-kicker">Research operations</p>
+                <h2 id="research-overview-heading" class="admin-card-title">Research Overview</h2>
+              </div>
+              <span class="admin-demo-label">Demo</span>
+            </div>
+            <div id="research-overview"></div>
+          </article>
+        </section>
+
+        <section class="admin-dashboard-details" aria-label="Activity and quick actions">
+          <article class="admin-card" aria-labelledby="recent-activity-heading">
+            <div class="admin-card-header">
+              <div>
+                <p class="admin-card-kicker">Audit log</p>
+                <h2 id="recent-activity-heading" class="admin-card-title">Recent Activity</h2>
+              </div>
+            </div>
+            <div id="recent-activity"></div>
+          </article>
+
+          <article class="admin-card" aria-labelledby="quick-actions-heading">
+            <div class="admin-card-header">
+              <div>
+                <p class="admin-card-kicker">Shortcuts</p>
+                <h2 id="quick-actions-heading" class="admin-card-title">Quick Actions</h2>
+              </div>
+            </div>
+            <div id="quick-actions" class="admin-quick-actions"></div>
+          </article>
+        </section>
+
         <footer class="mt-16 pt-6 border-t border-[#e2e8f0] dark:border-[#1e293b] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono text-[#64748b] dark:text-[#64748b]">
           <div>
-            AIAC LAB · CSE DIVISION 2 · ADMIN PORTAL SHELL (PHASE 2)
+            AIAC LAB · CSE DIVISION 2 · ADMIN PORTAL
           </div>
           <div class="flex items-center gap-4">
             <span class="inline-flex items-center gap-1.5">
@@ -391,7 +356,9 @@
   </div>
 
   <!-- Admin Interactive Layout Controller -->
+  <script src="../assets/js/admin/admin-mock-data.js"></script>
   <script src="../assets/js/admin/admin-layout.js"></script>
+  <script src="../assets/js/admin/dashboard.js"></script>
 </body>
 </html>
 
