@@ -1,6 +1,6 @@
 /**
  * AIAC Research Lab - People & Researchers Directory Client
- * Connects people.html to the FastAPI People API and Supabase Auth.
+ * Connects people.html to the FastAPI People API, Supabase Auth, and Supabase Storage.
  */
 
 (function () {
@@ -12,9 +12,21 @@
   const SUPABASE_URL_STORAGE_KEY = 'aiac_supabase_url';
   const SUPABASE_ANON_STORAGE_KEY = 'aiac_supabase_anon_key';
   const ALLOWED_ADMIN_ROLES = new Set(['admin', 'faculty']);
+  const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+  const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+  const FALLBACK_PODS = [
+    { id: null, slug: 'pod-01', number: '01', name: 'Regional NLP & Indic LLMs' },
+    { id: null, slug: 'pod-02', number: '02', name: 'Edge AI & Vision Systems' },
+    { id: null, slug: 'pod-03', number: '03', name: 'Agentic AI & Autonomous Loops' },
+    { id: null, slug: 'pod-04', number: '04', name: 'Healthcare & Bio-Signals' },
+    { id: null, slug: 'pod-05', number: '05', name: 'Secure AI & Model Ethics' },
+    { id: null, slug: 'pod-06', number: '06', name: 'Systems, HPC & MLOps' },
+  ];
 
   const state = {
     people: [],
+    pods: [],
     filters: {
       search: '',
       role_type: '',
@@ -22,6 +34,10 @@
       interest: '',
     },
     formInterests: [],
+    formSecondaryRoles: [],
+    formPodAssignments: [],
+    pendingAvatarFile: null,
+    pendingAvatarObjectUrl: null,
     editingPerson: null,
     deletingPerson: null,
     isLoading: false,
@@ -62,6 +78,19 @@
     if (typeof window.showToast === 'function') {
       window.showToast(message, icon);
     }
+  }
+
+  function bindSpotlightCards(container) {
+    if (!container) return;
+    container.querySelectorAll('.spotlight-card, .pod-editorial-card').forEach((card) => {
+      if (card.dataset.spotlightBound === 'true') return;
+      card.dataset.spotlightBound = 'true';
+      card.addEventListener('mousemove', (e) => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
+        card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
+      });
+    });
   }
 
   function getSupabaseConfig() {
@@ -125,7 +154,8 @@
 
   async function apiRequest(path, { method = 'GET', body = null, requiresAuth = false } = {}) {
     const headers = {};
-    if (body !== null) {
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+    if (body !== null && !isFormData) {
       headers['Content-Type'] = 'application/json';
     }
 
@@ -142,7 +172,7 @@
     const response = await fetch(`${PEOPLE_API_BASE}${path}`, {
       method,
       headers,
-      body: body !== null ? JSON.stringify(body) : undefined,
+      body: body === null ? undefined : (isFormData ? body : JSON.stringify(body)),
     });
 
     let payload = null;
@@ -217,6 +247,19 @@
     );
   }
 
+  function resetAllFilters() {
+    state.filters = { search: '', role_type: '', pod_id: 'All', interest: '' };
+    const searchInput = document.getElementById('people-search-input');
+    const roleFilter = document.getElementById('people-role-filter');
+    const podFilter = document.getElementById('researcher-pod-filter');
+    const interestFilter = document.getElementById('people-interest-filter');
+    if (searchInput) searchInput.value = '';
+    if (roleFilter) roleFilter.value = '';
+    if (podFilter) podFilter.value = 'All';
+    if (interestFilter) interestFilter.value = '';
+    loadDirectory();
+  }
+
   function buildListQueryString() {
     const params = new URLSearchParams();
     if (state.filters.role_type) params.set('role_type', state.filters.role_type);
@@ -252,6 +295,7 @@
     const retryBtn = document.getElementById('people-retry-btn');
     if (retryBtn) {
       retryBtn.addEventListener('click', () => {
+        loadMetadata();
         loadDirectory();
       });
     }
@@ -333,6 +377,8 @@
         </div>
       </article>
     `).join('');
+
+    bindSpotlightCards(councilsGrid);
   }
 
   function renderAvatarHtml(person, sizeClass = 'w-10 h-10 text-xs') {
@@ -372,6 +418,7 @@
     return {
       designation,
       styleClass: badgeStyles[roleType] || badgeStyles.researcher,
+      extraRolesCount: Math.max(0, (person.roles?.length || 0) - 1),
     };
   }
 
@@ -408,10 +455,11 @@
   function renderPodBadge(person) {
     const primaryPod = person.pod_assignments?.[0];
     if (primaryPod && primaryPod.pod_slug) {
+      const extraCount = (person.pod_assignments?.length || 0) - 1;
       return `
         <a href="pod.html?id=${encodeURIComponent(primaryPod.pod_slug)}" data-stop-card-click="true"
-           class="text-[10px] font-mono text-[#6b7280] dark:text-[#808695] hover:text-blue-600 dark:hover:text-blue-400 font-semibold uppercase">
-          ${escapeHtml(primaryPod.pod_slug)}
+           class="text-[10px] font-mono text-[#6b7280] dark:text-[#808695] hover:text-blue-600 dark:hover:text-blue-400 font-semibold uppercase shrink-0">
+          ${escapeHtml(primaryPod.pod_slug)}${extraCount > 0 ? ` +${extraCount}` : ''}
         </a>
       `;
     }
@@ -423,7 +471,7 @@
 
   function renderPersonCard(person) {
     const isAdmin = isAdminSession();
-    const { designation, styleClass } = getRoleBadgeMeta(person);
+    const { designation, styleClass, extraRolesCount } = getRoleBadgeMeta(person);
     const interests = Array.isArray(person.interests) ? person.interests : [];
     const safeDepartment = person.affiliation || person.assigned_pod_label || person.category || '';
 
@@ -432,9 +480,12 @@
         class="spotlight-card pod-editorial-card p-6 rounded-xl bg-white dark:bg-[#111216] border border-[#e5e7eb] dark:border-[#1e2027] shadow-sm hover:shadow-lg hover:-translate-y-1 transition duration-300 flex flex-col justify-between cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500">
         <div>
           <div class="flex items-start justify-between gap-2 mb-3">
-            <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded border font-semibold ${styleClass}">
-              ${escapeHtml(designation)}
-            </span>
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded border font-semibold ${styleClass}">
+                ${escapeHtml(designation)}
+              </span>
+              ${extraRolesCount > 0 ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#f3f4f6] dark:bg-[#17181f] border border-[#e5e7eb] dark:border-[#262933] text-[#6b7280] dark:text-[#9ca3af]" title="Additional roles assigned">+${extraRolesCount}</span>` : ''}
+            </div>
             ${renderPodBadge(person)}
           </div>
 
@@ -483,13 +534,9 @@
   function attachCardInteractions(container) {
     if (!container) return;
 
-    container.querySelectorAll('[data-person-card]').forEach((card) => {
-      card.addEventListener('mousemove', (e) => {
-        const rect = card.getBoundingClientRect();
-        card.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
-        card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
-      });
+    bindSpotlightCards(container);
 
+    container.querySelectorAll('[data-person-card]').forEach((card) => {
       const openDetail = () => {
         const identifier = card.getAttribute('data-person-slug') || card.getAttribute('data-person-card');
         if (identifier) openPersonDetailModal(identifier);
@@ -521,6 +568,10 @@
         openDeleteModal(btn.getAttribute('data-delete-person'));
       });
     });
+
+    container.querySelectorAll('[data-empty-reset-filters]').forEach((btn) => {
+      btn.addEventListener('click', resetAllFilters);
+    });
   }
 
   function updateTelemetryStats(people) {
@@ -544,7 +595,22 @@
 
     if (facEl) facEl.textContent = String(leadershipCount);
     if (resEl) resEl.textContent = String(researchersCount);
-    if (podsEl && distinctPods.size > 0) podsEl.textContent = String(distinctPods.size);
+    if (podsEl) {
+      if (state.pods.length > 0) {
+        podsEl.textContent = String(state.pods.length);
+      } else {
+        podsEl.textContent = String(distinctPods.size);
+      }
+    }
+  }
+
+  function renderEmptySectionCard(message, showReset) {
+    return `
+      <div class="col-span-full p-8 rounded-xl border border-dashed border-[#e5e7eb] dark:border-[#1e2027] text-center space-y-3">
+        <p class="text-xs font-mono text-[#6b7280] dark:text-[#808695]">${escapeHtml(message)}</p>
+        ${showReset ? '<button type="button" data-empty-reset-filters="true" class="px-3 py-1.5 rounded-md border border-[#e5e7eb] dark:border-[#1e2027] text-[11px] font-mono text-[#090a0f] dark:text-white hover:border-blue-500 transition">Clear all filters</button>' : ''}
+      </div>
+    `;
   }
 
   function renderAllSections() {
@@ -595,9 +661,10 @@
         leadershipSection.classList.remove('hidden');
         leadGrid.innerHTML = leadership.length
           ? leadership.map(renderPersonCard).join('')
-          : `<div class="col-span-full p-8 rounded-xl border border-dashed border-[#e5e7eb] dark:border-[#1e2027] text-center text-xs font-mono text-[#6b7280] dark:text-[#808695]">
-               No faculty or leadership profiles found.
-             </div>`;
+          : renderEmptySectionCard(
+              activeFilters ? 'No faculty or leadership profiles match your filters.' : 'No faculty or leadership profiles found.',
+              activeFilters
+            );
         attachCardInteractions(leadGrid);
       }
     }
@@ -609,19 +676,39 @@
         researchersSection.classList.remove('hidden');
         resGrid.innerHTML = researchers.length
           ? researchers.map(renderPersonCard).join('')
-          : `<div class="col-span-full p-8 rounded-xl border border-dashed border-[#e5e7eb] dark:border-[#1e2027] text-center text-xs font-mono text-[#6b7280] dark:text-[#808695]">
-               No researcher or pod anchor profiles match the current criteria.
-             </div>`;
+          : renderEmptySectionCard(
+              activeFilters ? 'No researcher or pod anchor profiles match your filters.' : 'No researcher or pod anchor profiles found.',
+              activeFilters
+            );
         attachCardInteractions(resGrid);
       }
     }
   }
 
+  function populatePodSelectors() {
+    const podsToUse = state.pods.length ? state.pods : FALLBACK_PODS;
+
+    const filterSelect = document.getElementById('researcher-pod-filter');
+    if (filterSelect) {
+      const current = state.filters.pod_id || 'All';
+      filterSelect.innerHTML = '<option value="All">All Squads & Pods</option>' +
+        podsToUse.map((pod) => `<option value="${escapeHtml(pod.slug)}">Pod ${escapeHtml(pod.number)}: ${escapeHtml(pod.name)}</option>`).join('');
+      filterSelect.value = current;
+    }
+
+    const formPodSelect = document.getElementById('person-pod-select');
+    if (formPodSelect) {
+      formPodSelect.innerHTML = '<option value="">Select Pod...</option>' +
+        podsToUse.map((pod) => `<option value="${escapeHtml(pod.id || pod.slug)}" data-pod-slug="${escapeHtml(pod.slug)}" data-pod-label="Pod ${escapeHtml(pod.number)}: ${escapeHtml(pod.name)}">Pod ${escapeHtml(pod.number)}: ${escapeHtml(pod.name)}</option>`).join('');
+    }
+  }
+
   async function loadMetadata() {
     try {
-      const [interestsRes, designationsRes] = await Promise.all([
+      const [interestsRes, designationsRes, podsRes] = await Promise.all([
         apiRequest('/meta/interests'),
         apiRequest('/meta/designations'),
+        apiRequest('/meta/pods').catch(() => ({ pods: [] })),
       ]);
 
       const interestSelect = document.getElementById('people-interest-filter');
@@ -644,8 +731,15 @@
       if (designationList) {
         designationList.innerHTML = designations.map((d) => `<option value="${escapeHtml(d)}"></option>`).join('');
       }
+
+      state.pods = Array.isArray(podsRes?.pods) ? podsRes.pods : [];
+      populatePodSelectors();
+      if (state.pods.length > 0) {
+        const podsEl = document.getElementById('stat-pods-count');
+        if (podsEl) podsEl.textContent = String(state.pods.length);
+      }
     } catch {
-      // Metadata suggestions are progressive enhancements; primary error is surfaced by loadDirectory.
+      populatePodSelectors();
     }
   }
 
@@ -685,6 +779,9 @@
     const el = document.getElementById(modalId);
     if (!el) return;
     el.classList.add('hidden');
+    if (modalId === 'person-form-modal') {
+      clearPendingAvatarFile(false);
+    }
     const anyOpen = ['person-detail-modal', 'admin-login-modal', 'person-form-modal', 'delete-person-modal']
       .some((id) => !document.getElementById(id)?.classList.contains('hidden'));
     if (!anyOpen) {
@@ -793,6 +890,267 @@
     }
   }
 
+  function updateAvatarPreview() {
+    const imgEl = document.getElementById('person-avatar-preview-img');
+    const fallbackEl = document.getElementById('person-avatar-preview-fallback');
+    const nameVal = document.getElementById('person-name')?.value || '';
+    const urlVal = safeHttpUrl(document.getElementById('person-avatar-url')?.value || '');
+    if (!imgEl || !fallbackEl) return;
+
+    fallbackEl.textContent = getInitials(nameVal);
+
+    const previewSrc = state.pendingAvatarObjectUrl || urlVal;
+    if (previewSrc) {
+      imgEl.onerror = () => {
+        imgEl.classList.add('hidden');
+        fallbackEl.classList.remove('hidden');
+      };
+      imgEl.onload = () => {
+        imgEl.classList.remove('hidden');
+        fallbackEl.classList.add('hidden');
+      };
+      imgEl.src = previewSrc;
+    } else {
+      imgEl.removeAttribute('src');
+      imgEl.classList.add('hidden');
+      fallbackEl.classList.remove('hidden');
+    }
+  }
+
+  function clearPendingAvatarFile(refreshPreview = true) {
+    if (state.pendingAvatarObjectUrl) {
+      URL.revokeObjectURL(state.pendingAvatarObjectUrl);
+      state.pendingAvatarObjectUrl = null;
+    }
+    state.pendingAvatarFile = null;
+    const fileInput = document.getElementById('person-avatar-file');
+    const fileNameEl = document.getElementById('person-avatar-file-name');
+    const clearBtn = document.getElementById('person-avatar-clear-file-btn');
+    const statusEl = document.getElementById('person-avatar-upload-status');
+    if (fileInput) fileInput.value = '';
+    if (fileNameEl) fileNameEl.textContent = '';
+    if (clearBtn) clearBtn.classList.add('hidden');
+    if (statusEl) {
+      statusEl.classList.add('hidden');
+      statusEl.textContent = '';
+    }
+    if (refreshPreview) updateAvatarPreview();
+  }
+
+  function handleAvatarFileSelected(event) {
+    const file = event.target.files?.[0];
+    setFormError('person-form-error', '');
+    if (!file) {
+      clearPendingAvatarFile(true);
+      return;
+    }
+
+    if (!ALLOWED_AVATAR_MIME_TYPES.has(file.type)) {
+      clearPendingAvatarFile(true);
+      setFormError('person-form-error', 'Unsupported image format. Please choose a JPEG, PNG, or WebP image.');
+      return;
+    }
+
+    if (file.size > MAX_AVATAR_BYTES) {
+      clearPendingAvatarFile(true);
+      setFormError('person-form-error', 'Selected profile image exceeds the 5 MB size limit.');
+      return;
+    }
+
+    if (state.pendingAvatarObjectUrl) {
+      URL.revokeObjectURL(state.pendingAvatarObjectUrl);
+    }
+    state.pendingAvatarFile = file;
+    state.pendingAvatarObjectUrl = URL.createObjectURL(file);
+
+    const fileNameEl = document.getElementById('person-avatar-file-name');
+    const clearBtn = document.getElementById('person-avatar-clear-file-btn');
+    if (fileNameEl) fileNameEl.textContent = `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`;
+    if (clearBtn) clearBtn.classList.remove('hidden');
+    updateAvatarPreview();
+  }
+
+  async function handleRemoveStoredAvatar() {
+    const personId = document.getElementById('person-form-id')?.value.trim();
+    if (!personId) return;
+
+    const removeBtn = document.getElementById('person-avatar-remove-btn');
+    const statusEl = document.getElementById('person-avatar-upload-status');
+    setFormError('person-form-error', '');
+
+    if (removeBtn) {
+      removeBtn.disabled = true;
+      removeBtn.textContent = 'Removing...';
+    }
+    if (statusEl) {
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = 'Removing stored profile image...';
+    }
+
+    try {
+      const updated = await apiRequest(`/${encodeURIComponent(personId)}/avatar`, {
+        method: 'DELETE',
+        requiresAuth: true,
+      });
+      state.editingPerson = updated;
+      document.getElementById('person-avatar-url').value = '';
+      clearPendingAvatarFile(false);
+      updateAvatarPreview();
+      if (removeBtn) removeBtn.classList.add('hidden');
+      notify('Removed stored profile image');
+      await loadDirectory();
+    } catch (err) {
+      setFormError('person-form-error', err.message);
+    } finally {
+      if (removeBtn) {
+        removeBtn.disabled = false;
+        removeBtn.textContent = 'Remove Stored Photo';
+      }
+      if (statusEl) {
+        statusEl.classList.add('hidden');
+        statusEl.textContent = '';
+      }
+    }
+  }
+
+  function renderSecondaryRoles() {
+    const container = document.getElementById('person-secondary-roles-list');
+    if (!container) return;
+
+    if (!state.formSecondaryRoles.length) {
+      container.innerHTML = '<span class="text-[11px] font-mono text-[#9ca3af] italic">No secondary roles added.</span>';
+      return;
+    }
+
+    container.innerHTML = state.formSecondaryRoles.map((role, idx) => `
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-[#17181f] border border-[#e5e7eb] dark:border-[#262933] text-[11px] font-mono text-[#090a0f] dark:text-white">
+        <span>${escapeHtml(role.role_title)} <span class="text-[#6b7280]">(${escapeHtml(role.role_type)})</span></span>
+        <button type="button" data-promote-role="${idx}" class="text-blue-600 dark:text-blue-400 hover:underline text-[10px]" title="Make primary role">Primary</button>
+        <button type="button" data-remove-sec-role="${idx}" class="text-[#6b7280] hover:text-red-500 font-bold" aria-label="Remove secondary role">×</button>
+      </span>
+    `).join('');
+
+    container.querySelectorAll('[data-remove-sec-role]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-remove-sec-role'));
+        state.formSecondaryRoles.splice(idx, 1);
+        renderSecondaryRoles();
+      });
+    });
+
+    container.querySelectorAll('[data-promote-role]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-promote-role'));
+        const chosen = state.formSecondaryRoles[idx];
+        if (!chosen) return;
+
+        const currentPrimaryType = document.getElementById('person-role-type').value;
+        const currentPrimaryTitle = document.getElementById('person-designation').value.trim();
+
+        state.formSecondaryRoles.splice(idx, 1);
+        if (currentPrimaryTitle) {
+          state.formSecondaryRoles.push({
+            id: state.editingPerson?.roles?.find((r) => r.role_type === currentPrimaryType && r.role_title === currentPrimaryTitle)?.id || null,
+            role_type: currentPrimaryType,
+            role_title: currentPrimaryTitle,
+          });
+        }
+
+        document.getElementById('person-role-type').value = chosen.role_type;
+        document.getElementById('person-designation').value = chosen.role_title;
+        renderSecondaryRoles();
+      });
+    });
+  }
+
+  function addSecondaryRoleFromInput() {
+    const typeEl = document.getElementById('person-sec-role-type');
+    const titleEl = document.getElementById('person-sec-role-title');
+    if (!typeEl || !titleEl) return;
+
+    const roleType = typeEl.value;
+    const roleTitle = titleEl.value.replace(/\s+/g, ' ').trim();
+    if (!roleTitle) return;
+
+    const primaryType = document.getElementById('person-role-type').value;
+    const primaryTitle = document.getElementById('person-designation').value.trim();
+
+    if (roleType === primaryType && roleTitle.toLowerCase() === primaryTitle.toLowerCase()) {
+      setFormError('person-form-error', 'Secondary role matches the current primary role and designation.');
+      return;
+    }
+
+    const dup = state.formSecondaryRoles.some(
+      (r) => r.role_type === roleType && r.role_title.toLowerCase() === roleTitle.toLowerCase()
+    );
+    if (!dup) {
+      state.formSecondaryRoles.push({ id: null, role_type: roleType, role_title: roleTitle });
+      renderSecondaryRoles();
+    }
+    setFormError('person-form-error', '');
+    titleEl.value = '';
+    titleEl.focus();
+  }
+
+  function renderPodAssignmentChips() {
+    const container = document.getElementById('person-pod-chips');
+    if (!container) return;
+
+    if (!state.formPodAssignments.length) {
+      container.innerHTML = '<span class="text-[11px] font-mono text-[#9ca3af] italic">No relational pod assignments linked.</span>';
+      return;
+    }
+
+    container.innerHTML = state.formPodAssignments.map((pa, idx) => `
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-[#17181f] border border-[#e5e7eb] dark:border-[#262933] text-[11px] font-mono text-[#090a0f] dark:text-white">
+        <span>${escapeHtml(pa.pod_label || pa.pod_slug || pa.pod_id)} · <span class="text-[#6b7280]">${escapeHtml(pa.assignment_role)}</span></span>
+        <button type="button" data-remove-pod-assignment="${idx}" class="text-[#6b7280] hover:text-red-500 font-bold" aria-label="Remove pod assignment">×</button>
+      </span>
+    `).join('');
+
+    container.querySelectorAll('[data-remove-pod-assignment]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-remove-pod-assignment'));
+        state.formPodAssignments.splice(idx, 1);
+        renderPodAssignmentChips();
+      });
+    });
+  }
+
+  function addPodAssignmentFromSelect() {
+    const podSelect = document.getElementById('person-pod-select');
+    const roleSelect = document.getElementById('person-pod-role-select');
+    if (!podSelect || !roleSelect) return;
+
+    const selectedOpt = podSelect.options[podSelect.selectedIndex];
+    const selectedVal = podSelect.value;
+    if (!selectedVal || !selectedOpt) return;
+
+    const podSlug = selectedOpt.getAttribute('data-pod-slug') || selectedVal;
+    const podLabel = selectedOpt.getAttribute('data-pod-label') || selectedOpt.textContent.trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(selectedVal);
+    const assignmentRole = roleSelect.value;
+
+    const exists = state.formPodAssignments.some(
+      (pa) => (pa.pod_slug || pa.pod_id) === (podSlug || selectedVal) && pa.assignment_role === assignmentRole
+    );
+    if (!exists) {
+      state.formPodAssignments.push({
+        pod_id: isUuid ? selectedVal : null,
+        pod_slug: podSlug,
+        pod_label: podLabel,
+        assignment_role: assignmentRole,
+      });
+      renderPodAssignmentChips();
+
+      const labelInput = document.getElementById('person-pod-label');
+      if (labelInput && !labelInput.value.trim()) {
+        labelInput.value = podLabel;
+      }
+    }
+    podSelect.value = '';
+  }
+
   function renderInterestChips() {
     const container = document.getElementById('person-interests-chips');
     if (!container) return;
@@ -854,6 +1212,57 @@
     el.textContent = message;
   }
 
+  function populateFormFromPerson(person) {
+    state.editingPerson = person;
+    document.getElementById('person-form-id').value = person.id;
+    document.getElementById('person-name').value = person.name || '';
+    document.getElementById('person-slug').value = person.slug || '';
+
+    const primaryRole = person.roles?.find((r) => r.is_primary) || person.roles?.[0];
+    document.getElementById('person-role-type').value = primaryRole?.role_type || person.primary_role_type || 'researcher';
+    document.getElementById('person-designation').value = primaryRole?.role_title || person.designation || '';
+
+    state.formSecondaryRoles = (person.roles || [])
+      .filter((r) => !primaryRole || r.id !== primaryRole.id)
+      .map((r) => ({ id: r.id, role_type: r.role_type, role_title: r.role_title }));
+    renderSecondaryRoles();
+
+    document.getElementById('person-category').value = person.category || '';
+    document.getElementById('person-affiliation').value = person.affiliation || '';
+    document.getElementById('person-pod-label').value = person.assigned_pod_label || '';
+
+    state.formPodAssignments = (person.pod_assignments || []).map((pa) => ({
+      pod_id: pa.pod_id,
+      pod_slug: pa.pod_slug || pa.pod_id,
+      pod_label: pa.pod_number && pa.pod_name ? `Pod ${pa.pod_number}: ${pa.pod_name}` : (pa.pod_slug || pa.pod_id),
+      assignment_role: pa.assignment_role,
+    }));
+    renderPodAssignmentChips();
+
+    document.getElementById('person-avatar-url').value = person.avatar_url || '';
+    const removeAvatarBtn = document.getElementById('person-avatar-remove-btn');
+    if (removeAvatarBtn) {
+      if (person.avatar_url) removeAvatarBtn.classList.remove('hidden');
+      else removeAvatarBtn.classList.add('hidden');
+    }
+    updateAvatarPreview();
+
+    document.getElementById('person-github-url').value = person.github_url || '';
+    document.getElementById('person-bio').value = person.bio || '';
+
+    state.formInterests = Array.isArray(person.interests) ? [...person.interests] : [];
+    renderInterestChips();
+
+    const linksContainer = document.getElementById('person-links-container');
+    linksContainer.innerHTML = '';
+    const entries = person.links && typeof person.links === 'object' ? Object.entries(person.links) : [];
+    if (entries.length) {
+      entries.forEach(([k, v]) => appendLinkRow(k, v));
+    } else {
+      appendLinkRow();
+    }
+  }
+
   async function openPersonFormModal(personId = null) {
     if (!isAdminSession()) {
       openLoginModal('Please sign in with an admin or faculty account to manage profiles.');
@@ -864,20 +1273,28 @@
     const titleEl = document.getElementById('person-form-title');
     const submitBtn = document.getElementById('person-form-submit');
     const linksContainer = document.getElementById('person-links-container');
+    const removeAvatarBtn = document.getElementById('person-avatar-remove-btn');
     if (!form || !titleEl || !submitBtn || !linksContainer) return;
 
     form.reset();
+    clearPendingAvatarFile(false);
     setFormError('person-form-error', '');
     linksContainer.innerHTML = '';
     state.formInterests = [];
+    state.formSecondaryRoles = [];
+    state.formPodAssignments = [];
     state.editingPerson = null;
     document.getElementById('person-form-id').value = '';
+    if (removeAvatarBtn) removeAvatarBtn.classList.add('hidden');
 
     if (!personId) {
       titleEl.textContent = 'Add Researcher / Faculty Profile';
       submitBtn.textContent = 'Create Profile';
       document.getElementById('person-role-type').value = 'researcher';
+      renderSecondaryRoles();
+      renderPodAssignmentChips();
       renderInterestChips();
+      updateAvatarPreview();
       appendLinkRow();
       openModal('person-form-modal');
       return;
@@ -889,29 +1306,7 @@
 
     try {
       const person = await apiRequest(`/${encodeURIComponent(personId)}`);
-      state.editingPerson = person;
-      document.getElementById('person-form-id').value = person.id;
-      document.getElementById('person-name').value = person.name || '';
-      document.getElementById('person-slug').value = person.slug || '';
-      const primaryRole = person.roles?.find((r) => r.is_primary) || person.roles?.[0];
-      document.getElementById('person-role-type').value = primaryRole?.role_type || person.primary_role_type || 'researcher';
-      document.getElementById('person-designation').value = primaryRole?.role_title || person.designation || '';
-      document.getElementById('person-category').value = person.category || '';
-      document.getElementById('person-affiliation').value = person.affiliation || '';
-      document.getElementById('person-pod-label').value = person.assigned_pod_label || '';
-      document.getElementById('person-avatar-url').value = person.avatar_url || '';
-      document.getElementById('person-github-url').value = person.github_url || '';
-      document.getElementById('person-bio').value = person.bio || '';
-
-      state.formInterests = Array.isArray(person.interests) ? [...person.interests] : [];
-      renderInterestChips();
-
-      const entries = person.links && typeof person.links === 'object' ? Object.entries(person.links) : [];
-      if (entries.length) {
-        entries.forEach(([k, v]) => appendLinkRow(k, v));
-      } else {
-        appendLinkRow();
-      }
+      populateFormFromPerson(person);
     } catch (err) {
       setFormError('person-form-error', err.message);
     }
@@ -935,6 +1330,76 @@
     return links;
   }
 
+  function buildPodAssignmentsPayload() {
+    return state.formPodAssignments.map((pa) => {
+      if (pa.pod_id) {
+        return { pod_id: pa.pod_id, assignment_role: pa.assignment_role };
+      }
+      return { pod_slug: pa.pod_slug, assignment_role: pa.assignment_role };
+    });
+  }
+
+  async function syncRolesOnEdit(personId, primaryRoleType, primaryRoleTitle) {
+    const existingRoles = state.editingPerson?.roles || [];
+    const desiredIds = new Set(
+      state.formSecondaryRoles.map((r) => r.id).filter(Boolean)
+    );
+    const existingPrimary = existingRoles.find((r) => r.is_primary) || existingRoles[0];
+
+    // If the existing primary role was swapped out or removed, only keep it if still desired
+    const matchedPrimary = existingRoles.find(
+      (r) => r.role_type === primaryRoleType && r.role_title === primaryRoleTitle
+    );
+
+    if (matchedPrimary) {
+      desiredIds.add(matchedPrimary.id);
+      if (!matchedPrimary.is_primary) {
+        await apiRequest(`/${encodeURIComponent(personId)}/roles/${encodeURIComponent(matchedPrimary.id)}`, {
+          method: 'PUT',
+          body: { role_type: primaryRoleType, role_title: primaryRoleTitle, is_primary: true },
+          requiresAuth: true,
+        });
+      }
+    } else if (existingPrimary && !desiredIds.has(existingPrimary.id)) {
+      desiredIds.add(existingPrimary.id);
+      await apiRequest(`/${encodeURIComponent(personId)}/roles/${encodeURIComponent(existingPrimary.id)}`, {
+        method: 'PUT',
+        body: { role_type: primaryRoleType, role_title: primaryRoleTitle, is_primary: true },
+        requiresAuth: true,
+      });
+    } else {
+      await apiRequest(`/${encodeURIComponent(personId)}/roles`, {
+        method: 'POST',
+        body: { role_type: primaryRoleType, role_title: primaryRoleTitle, is_primary: true },
+        requiresAuth: true,
+      });
+    }
+
+    // Delete secondary roles removed in the form
+    for (const oldRole of existingRoles) {
+      if (!desiredIds.has(oldRole.id)) {
+        await apiRequest(`/${encodeURIComponent(personId)}/roles/${encodeURIComponent(oldRole.id)}`, {
+          method: 'DELETE',
+          requiresAuth: true,
+        });
+      }
+    }
+
+    // Add any newly created secondary roles
+    for (const sec of state.formSecondaryRoles) {
+      const alreadyExists = existingRoles.some(
+        (r) => r.role_type === sec.role_type && r.role_title.toLowerCase() === sec.role_title.toLowerCase()
+      );
+      if (!alreadyExists) {
+        await apiRequest(`/${encodeURIComponent(personId)}/roles`, {
+          method: 'POST',
+          body: { role_type: sec.role_type, role_title: sec.role_title, is_primary: false },
+          requiresAuth: true,
+        });
+      }
+    }
+  }
+
   async function handlePersonFormSubmit(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -942,6 +1407,7 @@
 
     setFormError('person-form-error', '');
     const submitBtn = document.getElementById('person-form-submit');
+    const avatarStatusEl = document.getElementById('person-avatar-upload-status');
     const originalLabel = submitBtn.textContent;
     submitBtn.disabled = true;
     submitBtn.textContent = 'Saving...';
@@ -962,9 +1428,25 @@
       const pendingInterest = document.getElementById('person-interest-input')?.value.trim();
       if (pendingInterest) addInterestChipFromInput();
 
-      const links = collectLinksFromForm();
+      const pendingSecRoleTitle = document.getElementById('person-sec-role-title')?.value.trim();
+      if (pendingSecRoleTitle) addSecondaryRoleFromInput();
 
-      if (!personId) {
+      const links = collectLinksFromForm();
+      const podAssignments = buildPodAssignmentsPayload();
+
+      let savedPerson = null;
+      const wasCreate = !personId;
+
+      if (wasCreate) {
+        const rolesPayload = [
+          { role_type: roleType, role_title: roleTitle, is_primary: true },
+          ...state.formSecondaryRoles.map((r) => ({
+            role_type: r.role_type,
+            role_title: r.role_title,
+            is_primary: false,
+          })),
+        ];
+
         const createPayload = {
           name,
           category: category || null,
@@ -975,12 +1457,12 @@
           github_url: githubUrl || null,
           avatar_url: avatarUrl || null,
           links,
-          roles: [{ role_type: roleType, role_title: roleTitle, is_primary: true }],
+          roles: rolesPayload,
+          pod_assignments: podAssignments,
         };
         if (slug) createPayload.slug = slug;
 
-        await apiRequest('/', { method: 'POST', body: createPayload, requiresAuth: true });
-        notify(`Added profile for ${name}`);
+        savedPerson = await apiRequest('/', { method: 'POST', body: createPayload, requiresAuth: true });
       } else {
         const updatePayload = {
           name,
@@ -992,6 +1474,7 @@
           github_url: githubUrl || null,
           avatar_url: avatarUrl || null,
           links,
+          pod_assignments: podAssignments,
         };
         if (slug) updatePayload.slug = slug;
 
@@ -1001,36 +1484,48 @@
           requiresAuth: true,
         });
 
-        const existingPrimary = state.editingPerson?.roles?.find((r) => r.is_primary) || state.editingPerson?.roles?.[0];
-        if (existingPrimary) {
-          if (
-            existingPrimary.role_type !== roleType ||
-            existingPrimary.role_title !== roleTitle ||
-            !existingPrimary.is_primary
-          ) {
-            await apiRequest(`/${encodeURIComponent(personId)}/roles/${encodeURIComponent(existingPrimary.id)}`, {
-              method: 'PUT',
-              body: { role_type: roleType, role_title: roleTitle, is_primary: true },
-              requiresAuth: true,
-            });
-          }
-        } else {
-          await apiRequest(`/${encodeURIComponent(personId)}/roles`, {
-            method: 'POST',
-            body: { role_type: roleType, role_title: roleTitle, is_primary: true },
-            requiresAuth: true,
-          });
-        }
-        notify(`Updated profile for ${name}`);
+        await syncRolesOnEdit(personId, roleType, roleTitle);
+        savedPerson = await apiRequest(`/${encodeURIComponent(personId)}`);
       }
 
+      if (state.pendingAvatarFile && savedPerson?.id) {
+        if (avatarStatusEl) {
+          avatarStatusEl.classList.remove('hidden');
+          avatarStatusEl.textContent = 'Uploading profile image...';
+        }
+        try {
+          const formData = new FormData();
+          formData.append('file', state.pendingAvatarFile);
+          savedPerson = await apiRequest(`/${encodeURIComponent(savedPerson.id)}/avatar`, {
+            method: 'POST',
+            body: formData,
+            requiresAuth: true,
+          });
+        } catch (uploadErr) {
+          // Keep the modal in edit mode on the created record so retrying image upload does not duplicate the profile.
+          document.getElementById('person-form-title').textContent = 'Edit Researcher / Faculty Profile';
+          submitBtn.textContent = 'Save Changes';
+          populateFormFromPerson(savedPerson);
+          await Promise.all([loadMetadata(), loadDirectory()]);
+          throw new Error(`Profile saved, but image upload failed: ${uploadErr.message}`);
+        } finally {
+          if (avatarStatusEl) {
+            avatarStatusEl.classList.add('hidden');
+            avatarStatusEl.textContent = '';
+          }
+        }
+      }
+
+      notify(wasCreate ? `Added profile for ${name}` : `Updated profile for ${name}`);
       closeModal('person-form-modal');
       await Promise.all([loadMetadata(), loadDirectory()]);
     } catch (err) {
       setFormError('person-form-error', err.message);
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = originalLabel;
+      if (submitBtn.textContent === 'Saving...') {
+        submitBtn.textContent = originalLabel;
+      }
     }
   }
 
@@ -1149,14 +1644,7 @@
       loadDirectory();
     });
 
-    document.getElementById('people-clear-filters-btn')?.addEventListener('click', () => {
-      state.filters = { search: '', role_type: '', pod_id: 'All', interest: '' };
-      document.getElementById('people-search-input').value = '';
-      document.getElementById('people-role-filter').value = '';
-      document.getElementById('researcher-pod-filter').value = 'All';
-      document.getElementById('people-interest-filter').value = '';
-      loadDirectory();
-    });
+    document.getElementById('people-clear-filters-btn')?.addEventListener('click', resetAllFilters);
 
     document.getElementById('admin-open-login-btn')?.addEventListener('click', () => openLoginModal());
     document.getElementById('admin-open-add-btn')?.addEventListener('click', () => openPersonFormModal(null));
@@ -1198,7 +1686,22 @@
       }
     });
 
+    document.getElementById('person-sec-role-add-btn')?.addEventListener('click', addSecondaryRoleFromInput);
+    document.getElementById('person-sec-role-title')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addSecondaryRoleFromInput();
+      }
+    });
+
+    document.getElementById('person-pod-add-btn')?.addEventListener('click', addPodAssignmentFromSelect);
     document.getElementById('person-link-add-btn')?.addEventListener('click', () => appendLinkRow());
+
+    document.getElementById('person-avatar-file')?.addEventListener('change', handleAvatarFileSelected);
+    document.getElementById('person-avatar-clear-file-btn')?.addEventListener('click', () => clearPendingAvatarFile(true));
+    document.getElementById('person-avatar-remove-btn')?.addEventListener('click', handleRemoveStoredAvatar);
+    document.getElementById('person-avatar-url')?.addEventListener('input', updateAvatarPreview);
+    document.getElementById('person-name')?.addEventListener('input', updateAvatarPreview);
   }
 
   document.addEventListener('DOMContentLoaded', () => {

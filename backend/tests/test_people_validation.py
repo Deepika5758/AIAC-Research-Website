@@ -16,6 +16,7 @@ from app.schemas.people import (
     InterestAdd,
     InterestsUpdate,
     PersonCreate,
+    PersonPodAssignmentInput,
     PersonRoleInput,
     PersonRoleUpdate,
     PersonUpdate,
@@ -103,6 +104,23 @@ class TestPeopleValidation(unittest.TestCase):
 
         tag = InterestAdd(interest="  Agentic   AI ")
         self.assertEqual(tag.interest, "Agentic AI")
+
+    def test_pod_assignment_accepts_slug_or_uuid_and_rejects_neither(self):
+        by_slug = PersonPodAssignmentInput(pod_slug=" POD-01 ", assignment_role="researcher")
+        self.assertEqual(by_slug.pod_slug, "pod-01")
+        with self.assertRaises(ValidationError):
+            PersonPodAssignmentInput(assignment_role="researcher")
+
+    def test_multiple_roles_with_single_primary_allowed(self):
+        data = {
+            **self.valid_person,
+            "roles": [
+                {"role_type": "leadership", "role_title": "Faculty Director", "is_primary": True},
+                {"role_type": "council_lead", "role_title": "Ethics Council Lead", "is_primary": False},
+            ],
+        }
+        person = PersonCreate(**data)
+        self.assertEqual(len(person.roles), 2)
 
 
 if __name__ == "__main__":

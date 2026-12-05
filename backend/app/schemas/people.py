@@ -121,8 +121,25 @@ class PersonPodAssignmentInput(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    pod_id: UUID
+    pod_id: Optional[UUID] = None
+    pod_slug: Optional[str] = Field(default=None, min_length=1, max_length=120)
     assignment_role: AssignmentRole
+
+    @field_validator("pod_slug", mode="before")
+    @classmethod
+    def validate_pod_slug(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            cleaned = value.strip().lower()
+            return cleaned or None
+        raise ValueError("Pod slug must be a string.")
+
+    @model_validator(mode="after")
+    def ensure_pod_reference(self):
+        if self.pod_id is None and self.pod_slug is None:
+            raise ValueError("Either pod_id or pod_slug must be provided.")
+        return self
 
 
 class PersonCreate(BaseModel):
@@ -389,3 +406,14 @@ class InterestsMetaResponse(BaseModel):
 class DesignationsMetaResponse(BaseModel):
     role_types: List[str]
     designations: List[str]
+
+
+class PodMetaOut(BaseModel):
+    id: str
+    slug: str
+    number: str
+    name: str
+
+
+class PodsMetaResponse(BaseModel):
+    pods: List[PodMetaOut]

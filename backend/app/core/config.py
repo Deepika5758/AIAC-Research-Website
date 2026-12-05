@@ -1,4 +1,3 @@
-
 """
 Centralized Configuration Module for AIAC Backend.
 Loads and validates environment variables from .env using python-dotenv.
@@ -53,6 +52,14 @@ class Settings:
     SUPABASE_SERVICE_ROLE_KEY: str = os.getenv(
         "SUPABASE_SERVICE_ROLE_KEY", ""
     ).strip()
+
+    # Supabase Storage Configuration (Profile Images)
+    PROFILE_IMAGE_BUCKET: str = (
+        os.getenv("PROFILE_IMAGE_BUCKET", "profile-images").strip() or "profile-images"
+    )
+    MAX_AVATAR_SIZE_BYTES: int = int(
+        os.getenv("MAX_AVATAR_SIZE_BYTES", str(5 * 1024 * 1024))
+    )
 
     @property
     def is_supabase_configured(self) -> bool:

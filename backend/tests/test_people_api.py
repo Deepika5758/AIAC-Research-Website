@@ -19,6 +19,7 @@ from app.main import app
 from app.services.people_service import (
     PersonConflictError,
     PersonNotFoundError,
+    PersonUploadError,
 )
 
 
@@ -285,6 +286,93 @@ class TestPeopleAPI(unittest.TestCase):
             headers={"Authorization": "Bearer valid-admin-token"},
         )
         self.assertEqual(response.status_code, 200)
+
+    @patch("app.routers.people.list_pods")
+    def test_get_pods_meta(self, mock_pods):
+        mock_pods.return_value = [
+            {"id": str(uuid4()), "slug": "pod-01", "number": "01", "name": "Regional NLP & Indic LLMs"}
+        ]
+        response = self.client.get("/api/v1/people/meta/pods")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["pods"][0]["slug"], "pod-01")
+
+    @patch("app.routers.people.update_person")
+    @patch("app.core.security.get_supabase_client")
+    def test_patch_person_succeeds_for_admin(self, mock_get_client, mock_update):
+        mock_get_client.return_value = _mock_supabase_auth_user("admin")
+        updated = _sample_person(self.person_id)
+        updated["affiliation"] = "Department of AI & ML"
+        mock_update.return_value = updated
+
+        response = self.client.patch(
+            f"/api/v1/people/{self.person_id}",
+            json={"affiliation": "Department of AI & ML"},
+            headers={"Authorization": "Bearer valid-admin-token"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["affiliation"], "Department of AI & ML")
+
+    def test_upload_avatar_requires_auth(self):
+        response = self.client.post(
+            f"/api/v1/people/{self.person_id}/avatar",
+            files={"file": ("avatar.png", b"\x89PNG\r\n\x1a\nfake", "image/png")},
+        )
+        self.assertEqual(response.status_code, 401)
+
+    @patch("app.routers.people.upload_person_avatar")
+    @patch("app.core.security.get_supabase_client")
+    def test_upload_avatar_succeeds_for_admin(self, mock_get_client, mock_upload):
+        mock_get_client.return_value = _mock_supabase_auth_user("admin")
+        updated = _sample_person(self.person_id)
+        updated["avatar_url"] = "https://example.supabase.co/storage/v1/object/public/profile-images/test.png"
+        mock_upload.return_value = updated
+
+        response = self.client.post(
+            f"/api/v1/people/{self.person_id}/avatar",
+            files={"file": ("avatar.png", b"\x89PNG\r\n\x1a\nfake", "image/png")},
+            headers={"Authorization": "Bearer valid-admin-token"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("profile-images/test.png", response.json()["avatar_url"])
+
+    @patch("app.routers.people.upload_person_avatar")
+    @patch("app.core.security.get_supabase_client")
+    def test_upload_avatar_invalid_type_returns_415(self, mock_get_client, mock_upload):
+        mock_get_client.return_value = _mock_supabase_auth_user("faculty")
+        mock_upload.side_effect = PersonUploadError("Unsupported image file.", status_code=415)
+
+        response = self.client.post(
+            f"/api/v1/people/{self.person_id}/avatar",
+            files={"file": ("notes.txt", b"hello", "text/plain")},
+            headers={"Authorization": "Bearer valid-faculty-token"},
+        )
+        self.assertEqual(response.status_code, 415)
+
+    @patch("app.routers.people.upload_person_avatar")
+    @patch("app.core.security.get_supabase_client")
+    def test_upload_avatar_too_large_returns_413(self, mock_get_client, mock_upload):
+        mock_get_client.return_value = _mock_supabase_auth_user("admin")
+        mock_upload.side_effect = PersonUploadError("Too large.", status_code=413)
+
+        response = self.client.post(
+            f"/api/v1/people/{self.person_id}/avatar",
+            files={"file": ("big.png", b"\x89PNG\r\n\x1a\nfake", "image/png")},
+            headers={"Authorization": "Bearer valid-admin-token"},
+        )
+        self.assertEqual(response.status_code, 413)
+
+    @patch("app.routers.people.delete_person_avatar")
+    @patch("app.core.security.get_supabase_client")
+    def test_delete_avatar_succeeds_for_admin(self, mock_get_client, mock_delete_avatar):
+        mock_get_client.return_value = _mock_supabase_auth_user("admin")
+        mock_delete_avatar.return_value = _sample_person(self.person_id)
+
+        response = self.client.delete(
+            f"/api/v1/people/{self.person_id}/avatar",
+            headers={"Authorization": "Bearer valid-admin-token"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()["avatar_url"])
 
 
 if __name__ == "__main__":

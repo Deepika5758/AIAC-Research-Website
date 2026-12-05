@@ -7,8 +7,9 @@ import logging
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 
+from app.core.config import settings
 from app.core.security import AuthenticatedUser, require_admin_or_faculty
 from app.schemas.people import (
     DeletePersonResponse,
@@ -22,25 +23,30 @@ from app.schemas.people import (
     PersonRoleInput,
     PersonRoleUpdate,
     PersonUpdate,
+    PodsMetaResponse,
     RoleType,
 )
 from app.services.people_service import (
     PersonConflictError,
     PersonNotFoundError,
+    PersonUploadError,
     PersonValidationError,
     add_interest,
     add_role,
     create_person,
     delete_person,
+    delete_person_avatar,
     delete_role,
     get_person,
     list_all_interests,
     list_designations,
     list_people,
+    list_pods,
     remove_interest,
     replace_interests,
     update_person,
     update_role,
+    upload_person_avatar,
 )
 
 logger = logging.getLogger("aiac.people")
@@ -61,6 +67,8 @@ def _raise_http_for_error(exc: Exception, fallback_message: str) -> None:
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(exc),
         ) from exc
+    if isinstance(exc, PersonUploadError):
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     logger.exception(fallback_message)
     raise HTTPException(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -108,6 +116,15 @@ def fetch_available_designations():
         _raise_http_for_error(exc, "Unable to fetch designations.")
 
 
+@router.get("/meta/pods", response_model=PodsMetaResponse)
+def fetch_available_pods():
+    """Fetch research pods for dropdown filtering and pod assignments."""
+    try:
+        return {"pods": list_pods()}
+    except Exception as exc:
+        _raise_http_for_error(exc, "Unable to fetch research pods.")
+
+
 @router.get("/{identifier}", response_model=PersonOut)
 def fetch_person_profile(identifier: str):
     """Fetch an individual researcher or faculty profile by UUID or slug."""
@@ -130,6 +147,7 @@ def add_person_profile(
 
 
 @router.put("/{person_id}", response_model=PersonOut)
+@router.patch("/{person_id}", response_model=PersonOut)
 def modify_person_profile(
     person_id: UUID,
     payload: PersonUpdate,
@@ -153,6 +171,39 @@ def remove_person_profile(
         return {"message": "Profile deleted successfully.", "id": str(person_id)}
     except Exception as exc:
         _raise_http_for_error(exc, "Unable to delete profile.")
+
+
+@router.post("/{person_id}/avatar", response_model=PersonOut)
+async def upload_avatar_image(
+    person_id: UUID,
+    file: UploadFile = File(...),
+    _current_user: AuthenticatedUser = Depends(require_admin_or_faculty),
+):
+    """Upload or replace a profile avatar image in Supabase Storage (admin/faculty only)."""
+    try:
+        file_bytes = await file.read(settings.MAX_AVATAR_SIZE_BYTES + 1)
+        return upload_person_avatar(
+            person_id=str(person_id),
+            file_bytes=file_bytes,
+            content_type=file.content_type,
+            filename=file.filename,
+        )
+    except Exception as exc:
+        _raise_http_for_error(exc, "Unable to upload profile image.")
+    finally:
+        await file.close()
+
+
+@router.delete("/{person_id}/avatar", response_model=PersonOut)
+def remove_avatar_image(
+    person_id: UUID,
+    _current_user: AuthenticatedUser = Depends(require_admin_or_faculty),
+):
+    """Delete a stored profile avatar image from Supabase Storage (admin/faculty only)."""
+    try:
+        return delete_person_avatar(str(person_id))
+    except Exception as exc:
+        _raise_http_for_error(exc, "Unable to delete profile image.")
 
 
 @router.put("/{person_id}/interests", response_model=PersonOut)

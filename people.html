@@ -406,7 +406,7 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label for="person-role-type" class="block text-xs font-mono text-[#374151] dark:text-[#d1d5db] mb-1">Role Tier <span class="text-red-500">*</span></label>
+            <label for="person-role-type" class="block text-xs font-mono text-[#374151] dark:text-[#d1d5db] mb-1">Primary Role Tier <span class="text-red-500">*</span></label>
             <select id="person-role-type" required class="w-full px-3 py-2 rounded-md bg-[#fafafb] dark:bg-[#08090c] border border-[#e5e7eb] dark:border-[#1e2027] text-xs font-mono text-[#090a0f] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
               <option value="leadership">leadership (Faculty / Advisory)</option>
               <option value="council_lead">council_lead (Council Lead)</option>
@@ -415,10 +415,30 @@
             </select>
           </div>
           <div>
-            <label for="person-designation" class="block text-xs font-mono text-[#374151] dark:text-[#d1d5db] mb-1">Designation / Role Title <span class="text-red-500">*</span></label>
+            <label for="person-designation" class="block text-xs font-mono text-[#374151] dark:text-[#d1d5db] mb-1">Primary Designation / Role Title <span class="text-red-500">*</span></label>
             <input id="person-designation" type="text" required maxlength="120" list="designation-suggestions" placeholder="Faculty Director / Student Researcher" class="w-full px-3 py-2 rounded-md bg-[#fafafb] dark:bg-[#08090c] border border-[#e5e7eb] dark:border-[#1e2027] text-xs font-mono text-[#090a0f] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
             <datalist id="designation-suggestions"></datalist>
           </div>
+        </div>
+
+        <!-- Secondary Roles / Designations -->
+        <div class="p-3 rounded-lg border border-[#e5e7eb] dark:border-[#1e2027] bg-[#fafafb] dark:bg-[#08090c] space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono text-[#374151] dark:text-[#d1d5db]">Secondary Roles & Designations <span class="text-[10px] text-[#9ca3af]">(optional)</span></span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <select id="person-sec-role-type" class="sm:col-span-4 px-2.5 py-1.5 rounded-md bg-white dark:bg-[#111216] border border-[#e5e7eb] dark:border-[#1e2027] text-xs font-mono text-[#090a0f] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="researcher">researcher</option>
+              <option value="pod_anchor">pod_anchor</option>
+              <option value="council_lead">council_lead</option>
+              <option value="leadership">leadership</option>
+            </select>
+            <input id="person-sec-role-title" type="text" maxlength="120" list="designation-suggestions" placeholder="Secondary role title (e.g. Council Lead)" class="sm:col-span-6 px-2.5 py-1.5 rounded-md bg-white dark:bg-[#111216] border border-[#e5e7eb] dark:border-[#1e2027] text-xs font-mono text-[#090a0f] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <button id="person-sec-role-add-btn" type="button" class="sm:col-span-2 px-2.5 py-1.5 rounded-md border border-[#e5e7eb] dark:border-[#1e2027] bg-white dark:bg-[#17181f] text-xs font-mono text-[#090a0f] dark:text-white hover:border-blue-500 transition">
+              + Add
+            </button>
+          </div>
+          <div id="person-secondary-roles-list" class="flex flex-wrap gap-1.5"></div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -432,14 +452,64 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- Pod Assignments & Label -->
+        <div class="p-3 rounded-lg border border-[#e5e7eb] dark:border-[#1e2027] bg-[#fafafb] dark:bg-[#08090c] space-y-2.5">
           <div>
             <label for="person-pod-label" class="block text-xs font-mono text-[#374151] dark:text-[#d1d5db] mb-1">Assigned Pod Label</label>
-            <input id="person-pod-label" type="text" maxlength="120" placeholder="Pod 01: Regional NLP & Indic LLMs" class="w-full px-3 py-2 rounded-md bg-[#fafafb] dark:bg-[#08090c] border border-[#e5e7eb] dark:border-[#1e2027] text-xs font-mono text-[#090a0f] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <input id="person-pod-label" type="text" maxlength="120" placeholder="Pod 01: Regional NLP & Indic LLMs" class="w-full px-3 py-2 rounded-md bg-white dark:bg-[#111216] border border-[#e5e7eb] dark:border-[#1e2027] text-xs font-mono text-[#090a0f] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
           <div>
-            <label for="person-avatar-url" class="block text-xs font-mono text-[#374151] dark:text-[#d1d5db] mb-1">Avatar URL <span class="text-[10px] text-[#9ca3af]">(https://...)</span></label>
-            <input id="person-avatar-url" type="url" maxlength="2048" placeholder="https://example.com/avatar.jpg" class="w-full px-3 py-2 rounded-md bg-[#fafafb] dark:bg-[#08090c] border border-[#e5e7eb] dark:border-[#1e2027] text-xs font-mono text-[#090a0f] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <span class="block text-xs font-mono text-[#374151] dark:text-[#d1d5db] mb-1">Relational Pod Assignments <span class="text-[10px] text-[#9ca3af]">(links person_pods)</span></span>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <select id="person-pod-select" class="sm:col-span-6 px-2.5 py-1.5 rounded-md bg-white dark:bg-[#111216] border border-[#e5e7eb] dark:border-[#1e2027] text-xs font-mono text-[#090a0f] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">Select Pod...</option>
+              </select>
+              <select id="person-pod-role-select" class="sm:col-span-4 px-2.5 py-1.5 rounded-md bg-white dark:bg-[#111216] border border-[#e5e7eb] dark:border-[#1e2027] text-xs font-mono text-[#090a0f] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="researcher">researcher</option>
+                <option value="pod_anchor">pod_anchor</option>
+                <option value="council_liaison">council_liaison</option>
+                <option value="oversight">oversight</option>
+              </select>
+              <button id="person-pod-add-btn" type="button" class="sm:col-span-2 px-2.5 py-1.5 rounded-md border border-[#e5e7eb] dark:border-[#1e2027] bg-white dark:bg-[#17181f] text-xs font-mono text-[#090a0f] dark:text-white hover:border-blue-500 transition">
+                + Link
+              </button>
+            </div>
+            <div id="person-pod-chips" class="flex flex-wrap gap-1.5 mt-2"></div>
+          </div>
+        </div>
+
+        <!-- Profile Image Upload & Preview -->
+        <div class="p-3 rounded-lg border border-[#e5e7eb] dark:border-[#1e2027] bg-[#fafafb] dark:bg-[#08090c] space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-mono text-[#374151] dark:text-[#d1d5db]">Profile Image <span class="text-[10px] text-[#9ca3af]">(JPEG, PNG, WebP · Max 5 MB)</span></span>
+            <button id="person-avatar-remove-btn" type="button" class="hidden text-[11px] font-mono text-red-600 dark:text-red-400 hover:underline disabled:opacity-50">
+              Remove Stored Photo
+            </button>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+            <div class="relative w-16 h-16 shrink-0">
+              <img id="person-avatar-preview-img" src="" alt="Profile image preview" class="hidden w-16 h-16 rounded-full object-cover border border-[#e5e7eb] dark:border-[#262933]" />
+              <div id="person-avatar-preview-fallback" class="w-16 h-16 rounded-full bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900/60 text-blue-700 dark:text-blue-300 font-mono font-semibold text-base flex items-center justify-center">
+                AI
+              </div>
+            </div>
+            <div class="flex-1 space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <label for="person-avatar-file" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#e5e7eb] dark:border-[#1e2027] bg-white dark:bg-[#111216] text-xs font-mono text-[#090a0f] dark:text-white hover:border-blue-500 cursor-pointer transition">
+                  <span>Choose Image File</span>
+                  <input id="person-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" />
+                </label>
+                <button id="person-avatar-clear-file-btn" type="button" class="hidden px-2.5 py-1.5 rounded-md border border-[#e5e7eb] dark:border-[#1e2027] text-[11px] font-mono text-[#6b7280] hover:text-[#090a0f] dark:hover:text-white transition">
+                  Clear Selection
+                </button>
+                <span id="person-avatar-file-name" class="text-[11px] font-mono text-[#6b7280] dark:text-[#808695] truncate max-w-[220px]"></span>
+              </div>
+              <div id="person-avatar-upload-status" class="hidden text-[11px] font-mono text-blue-600 dark:text-blue-400"></div>
+              <div>
+                <label for="person-avatar-url" class="block text-[10px] font-mono text-[#6b7280] dark:text-[#808695] mb-1">Or external Avatar URL (https://...)</label>
+                <input id="person-avatar-url" type="url" maxlength="2048" placeholder="https://example.com/avatar.jpg" class="w-full px-3 py-1.5 rounded-md bg-white dark:bg-[#111216] border border-[#e5e7eb] dark:border-[#1e2027] text-xs font-mono text-[#090a0f] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+            </div>
           </div>
         </div>
 
