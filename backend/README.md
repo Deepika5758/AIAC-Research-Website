@@ -2,24 +2,22 @@
 
 Backend API service for the **Advanced Intelligence and Applied Computing (AIAC)** research initiative at BMSIT, Department of CSE.
 
-Built using **FastAPI, Python, and Supabase PostgreSQL**.
+Built using **Python, FastAPI, and Supabase PostgreSQL**.
 
----
-
-## 1. Project Overview
+## 1. Overview
 
 The backend provides the API and database foundation for the AIAC Research Lab website.
 
-Current responsibilities include:
+Current functionality:
 
-- Supabase database integration
+- Supabase PostgreSQL integration
 - Student application submission
-- Application validation and duplicate protection
+- Input validation and duplicate application protection
 - Database access control using Row Level Security (RLS)
-- Health and root endpoints
+- Root and health endpoints
 - Automated backend tests
 
-The backend follows a modular structure using routers, schemas, services, and database connection helpers.
+The application follows a modular structure using routers, schemas, services, and database connection helpers.
 
 ## 2. Project Structure
 
@@ -32,10 +30,11 @@ backend/
 │   ├── database/
 │   │   └── connection.py
 │   ├── models/
-│   ├── schemas/
-│   │   └── application.py
+│   │   └── __init__.py
 │   ├── routers/
 │   │   └── applications.py
+│   ├── schemas/
+│   │   └── application.py
 │   └── services/
 │       └── application_service.py
 ├── migrations/
@@ -49,18 +48,49 @@ backend/
 └── README.md
 ```
 
-## 3. Prerequisites
+## 3. Technologies
+
+- Python 3.10+
+- FastAPI
+- Uvicorn
+- Supabase Python Client
+- PostgreSQL
+- python-dotenv
+- psycopg2-binary
+
+## 4. Database
+
+The Supabase database contains 13 tables:
+
+- pods
+- milestone_definitions
+- resources
+- pod_resources
+- people
+- person_roles
+- person_pods
+- councils
+- projects
+- outputs
+- output_authors
+- updates
+- student_applications
+
+Row Level Security (RLS) is enabled on all 13 tables.
+
+The `student_applications` table contains private application information. Its access is restricted through database policies. The backend uses a service-role client for application submission.
+
+The service-role key must remain private and must never be exposed in frontend code or committed to Git.
+
+## 5. Installation
+
+### Prerequisites
 
 - Python 3.10 or later
-- Supabase project credentials
 - Git
-- VS Code or another code editor
+- Supabase project credentials
 
-## 4. Getting Started
-
-### Step 1: Open the backend directory
-
-From the repository root:
+### Step 1: Open the backend folder
 
 ```powershell
 cd backend
@@ -68,30 +98,16 @@ cd backend
 
 ### Step 2: Create a virtual environment
 
-For a fresh installation:
-
 ```powershell
 python -m venv venv
 ```
 
-### Step 3: Activate the virtual environment
+### Step 3: Activate the environment
 
 Windows PowerShell:
 
 ```powershell
 .\venv\Scripts\Activate.ps1
-```
-
-Windows Command Prompt:
-
-```cmd
-venv\Scripts\activate.bat
-```
-
-macOS/Linux:
-
-```bash
-source venv/bin/activate
 ```
 
 ### Step 4: Install dependencies
@@ -102,13 +118,13 @@ python -m pip install -r requirements.txt
 
 ### Step 5: Configure environment variables
 
-Copy the example file:
+Create your local environment file:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Open `backend/.env` and configure the required values:
+Configure the following values inside `backend/.env`:
 
 ```env
 SUPABASE_URL=your_supabase_project_url
@@ -116,45 +132,85 @@ SUPABASE_KEY=your_supabase_anon_key
 SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 ```
 
-Use the appropriate development or deployment project credentials.
+Use your own Supabase project credentials. Never commit the actual `.env` file.
 
-**Security requirements:**
+## 6. Running the Backend
 
-- Never commit `.env` to Git.
-- Never expose `SUPABASE_SERVICE_ROLE_KEY` in frontend code.
-- Never share service-role credentials publicly.
-- Use the service-role client only in trusted backend operations.
-
-The service-role key bypasses normal RLS restrictions. Handle it carefully.
-
-## 5. Running the Backend
-
-Make sure the virtual environment is activated and you are inside `backend/`.
-
-Run:
+From the `backend` directory, with the virtual environment activated:
 
 ```powershell
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The backend will be available at:
+The API will be available at:
 
-```text
-http://127.0.0.1:8000
+`http://127.0.0.1:8000`
+
+### API documentation
+
+- Swagger UI: `http://127.0.0.1:8000/docs`
+- ReDoc: `http://127.0.0.1:8000/redoc`
+
+Stop the server using `Ctrl + C`.
+
+## 7. API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Returns API information |
+| GET | `/health` | Returns backend status and Supabase configuration indicator |
+| POST | `/api/v1/applications/` | Submits a student application |
+
+### Application submission responses
+
+- `201 Created`: Application submitted successfully.
+- `409 Conflict`: Duplicate USN or email.
+- `422 Unprocessable Entity`: Request validation failed.
+- `500 Internal Server Error`: Unexpected submission failure.
+
+A successful application response contains:
+
+- `message`
+- `application_ref`
+- `submitted_at`
+
+The application reference is generated by the backend.
+
+## 8. Running Tests
+
+The project uses Python's built-in `unittest` framework.
+
+From the backend directory:
+
+```powershell
+python -m unittest discover -s tests -v
 ```
 
-### Interactive API documentation
+The current test suite contains 12 tests covering:
 
-- Swagger UI: http://127.0.0.1:8000/docs
-- ReDoc: http://127.0.0.1:8000/redoc
-- Root endpoint: http://127.0.0.1:8000/
-- Health endpoint: http://127.0.0.1:8000/health
+- Root and health endpoints
+- Application input validation
+- USN and email normalization
+- Invalid input handling
+- API success and error handling
 
-Stop the development server using `Ctrl + C`.
+## 9. Security Notes
 
-## 6. Current API Endpoints
+- Keep `.env` private.
+- Never commit Supabase credentials.
+- Never expose the service-role key in frontend code.
+- Use the service-role client only in trusted backend operations.
+- Maintain RLS policies to restrict database access.
+- Use appropriate CORS origins when deploying.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/` | Backend information |
-| GET |Get-ChildItem app -Recurse -File
+## 10. Project Status
+
+The current backend foundation includes Supabase integration, student application submission, database security policies, API endpoints, and automated tests.
+
+Additional modules can be integrated as the website develops.
+
+---
+
+**AIAC Research Lab Website**
+Advanced Intelligence and Applied Computing
+BMSIT, Department of CSE
