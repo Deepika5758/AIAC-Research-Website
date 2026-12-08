@@ -89,6 +89,16 @@ class Settings:
         "SUPABASE_JWT_LEEWAY_SECONDS", "30"
     ).strip()
 
+    # --------------------------------------------------------------------------
+    # Pod scope mapping (Phase 7B.3). Maps scoped application roles to the
+    # person_pods.assignment_role values that grant pod scope, e.g.
+    #   POD_SCOPE_ASSIGNMENT_ROLES=faculty:oversight,pod_lead:pod_anchor
+    # The mapping is PENDING CONFIRMATION by Member 1, so the default is EMPTY:
+    # faculty / pod_lead then have NO pod scope and scoped operations fail
+    # closed (never widened to global access).
+    # --------------------------------------------------------------------------
+    POD_SCOPE_ASSIGNMENT_ROLES: str = os.getenv("POD_SCOPE_ASSIGNMENT_ROLES", "").strip()
+
     @property
     def is_supabase_configured(self) -> bool:
         """Check whether valid Supabase credentials have been configured."""

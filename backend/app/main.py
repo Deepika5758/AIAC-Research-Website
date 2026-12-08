@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.routers.applications import router as applications_router
 from app.routers.auth import router as auth_router
+from app.routers.admin_applications import router as admin_applications_router
 
 # Initialize the FastAPI application
 app = FastAPI(
@@ -62,6 +63,7 @@ def health_check():
 # ==============================================================================
 app.include_router(applications_router)
 app.include_router(auth_router)
+app.include_router(admin_applications_router)
 # ==============================================================================
 # When new modules are added, import and register their routers here:
 #

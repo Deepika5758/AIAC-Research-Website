@@ -52,7 +52,8 @@ BEGIN
     IF to_regclass('public.user_accounts') IS NOT NULL
        OR to_regclass('public.account_roles') IS NOT NULL
        OR to_regclass('public.rbac_audit_logs') IS NOT NULL
-       OR to_regclass('public.account_provisioning_requests') IS NOT NULL THEN
+       OR to_regclass('public.account_provisioning_requests') IS NOT NULL
+       OR to_regclass('public.application_reviews') IS NOT NULL THEN
         RAISE EXCEPTION '002 prerequisite failed: objects already exist (re-run?)';
     END IF;
     IF EXISTS (
@@ -237,6 +238,8 @@ CREATE TABLE public.rbac_audit_logs (
     new_value          jsonb       NULL,
     reason             text        NULL,
     request_id         text        NULL,
+    -- Retry de-duplication for administrative mutations (7B.3).
+    idempotency_key    uuid        NULL,
     metadata           jsonb       NOT NULL DEFAULT '{}'::jsonb,
 
     CONSTRAINT chk_rbac_audit_action CHECK (action IN (
@@ -258,7 +261,8 @@ CREATE TABLE public.rbac_audit_logs (
     CONSTRAINT chk_rbac_audit_request_id
         CHECK (request_id IS NULL OR char_length(request_id) <= 128),
     CONSTRAINT chk_rbac_audit_metadata_size
-        CHECK (pg_column_size(metadata) <= 8192)
+        CHECK (pg_column_size(metadata) <= 8192),
+    CONSTRAINT uq_rbac_audit_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_rbac_audit_target
@@ -276,7 +280,7 @@ LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 BEGIN
-    RAISE EXCEPTION 'rbac_audit_logs is append-only (% blocked)', TG_OP;
+    RAISE EXCEPTION '% is append-only (% blocked)', TG_TABLE_NAME, TG_OP;
 END;
 $$;
 
@@ -577,6 +581,334 @@ REVOKE EXECUTE ON FUNCTION
     public.provisioning_requires_approved_application()
 FROM PUBLIC, anon, authenticated;
 
+-- ============================================================================
+-- 7. Phase 7B.3 ADDITIONS: application review history + atomic admin mutations
+-- ============================================================================
+-- Every administrative application mutation runs inside ONE PostgreSQL
+-- function call (one transaction): row lock -> authorization re-check ->
+-- idempotency check -> state change -> review row -> audit row. Any failure
+-- (including the audit insert) rolls back everything. The FastAPI backend
+-- calls these via PostgREST RPC with the service_role client; it never
+-- emulates a transaction with several independent HTTP requests.
+--
+-- Error contract (custom SQLSTATEs, short non-PII messages):
+--   AC403 FORBIDDEN | AC404 APPLICATION_NOT_FOUND | AC409 <reason> | AC422 <reason>
+
+-- 7.1 Append-only review history (multiple reviewers per application)
+CREATE TABLE public.application_reviews (
+    id                  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    application_id      uuid        NOT NULL
+                                    REFERENCES public.student_applications(id) ON DELETE RESTRICT,
+    reviewer_account_id uuid        NOT NULL
+                                    REFERENCES public.user_accounts(id) ON DELETE RESTRICT,
+    reviewer_role       text        NOT NULL,
+    recommendation      text        NOT NULL,
+    notes               text        NOT NULL,
+    created_at          timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT chk_application_reviews_role
+        CHECK (reviewer_role IN ('admin', 'faculty', 'pod_lead')),
+    CONSTRAINT chk_application_reviews_recommendation
+        CHECK (recommendation IN ('recommend_approve', 'recommend_reject', 'needs_followup')),
+    CONSTRAINT chk_application_reviews_notes
+        CHECK (char_length(btrim(notes)) BETWEEN 5 AND 2000)
+);
+
+CREATE INDEX idx_application_reviews_application
+    ON public.application_reviews (application_id, created_at DESC);
+CREATE INDEX idx_application_reviews_reviewer
+    ON public.application_reviews (reviewer_account_id, created_at DESC);
+
+CREATE TRIGGER trg_application_reviews_no_update_delete
+    BEFORE UPDATE OR DELETE ON public.application_reviews
+    FOR EACH ROW EXECUTE FUNCTION public.rbac_audit_logs_block_mutation();
+
+CREATE TRIGGER trg_application_reviews_no_truncate
+    BEFORE TRUNCATE ON public.application_reviews
+    FOR EACH STATEMENT EXECUTE FUNCTION public.rbac_audit_logs_block_mutation();
+
+-- 7.2 Record a review / recommendation (admin, faculty, pod_lead)
+--   * admin / faculty: a review of a 'submitted' application moves it to 'under_review'.
+--   * pod_lead: recommendation only; NEVER changes application status.
+--   * non-admin callers must have the application's target_pod_id inside the
+--     pod scope computed by the backend (NULL / empty scope => denied).
+CREATE FUNCTION public.admin_record_application_review(
+    p_actor_account_id uuid,
+    p_application_id   uuid,
+    p_recommendation   text,
+    p_notes            text,
+    p_scope_pod_ids    uuid[],
+    p_idempotency_key  uuid,
+    p_request_id       text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_role       text;
+    v_status     text;
+    v_auth_user  uuid;
+    v_app        public.student_applications%ROWTYPE;
+    v_existing   public.rbac_audit_logs%ROWTYPE;
+    v_new_status text;
+    v_review_id  uuid;
+    v_now        timestamptz := pg_catalog.now();
+    v_result     jsonb;
+BEGIN
+    IF p_idempotency_key IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'IDEMPOTENCY_KEY_REQUIRED';
+    END IF;
+
+    SELECT ua.account_status, ar.role, ua.auth_user_id
+      INTO v_status, v_role, v_auth_user
+      FROM public.user_accounts ua
+      JOIN public.account_roles ar ON ar.account_id = ua.id
+     WHERE ua.id = p_actor_account_id
+       FOR SHARE OF ua;
+    IF NOT FOUND OR v_status <> 'active' OR v_role NOT IN ('admin', 'faculty', 'pod_lead') THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC403', MESSAGE = 'FORBIDDEN';
+    END IF;
+
+    SELECT * INTO v_app FROM public.student_applications
+     WHERE id = p_application_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC404', MESSAGE = 'APPLICATION_NOT_FOUND';
+    END IF;
+
+    IF v_role <> 'admin' AND (v_app.target_pod_id IS NULL
+                             OR p_scope_pod_ids IS NULL
+                             OR NOT (v_app.target_pod_id = ANY (p_scope_pod_ids))) THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC403', MESSAGE = 'FORBIDDEN';
+    END IF;
+
+    -- Idempotent replay (row lock above serialises concurrent retries).
+    SELECT * INTO v_existing FROM public.rbac_audit_logs
+     WHERE idempotency_key = p_idempotency_key;
+    IF FOUND THEN
+        IF v_existing.action <> 'application_reviewed'
+           OR v_existing.target_id <> p_application_id
+           OR v_existing.actor_account_id IS DISTINCT FROM p_actor_account_id THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'IDEMPOTENCY_KEY_REUSED';
+        END IF;
+        RETURN v_existing.new_value || jsonb_build_object('replayed', true);
+    END IF;
+
+    IF v_app.status IN ('approved', 'rejected') THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'APPLICATION_FINALIZED';
+    END IF;
+    IF p_recommendation IS NULL
+       OR p_recommendation NOT IN ('recommend_approve', 'recommend_reject', 'needs_followup') THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'INVALID_RECOMMENDATION';
+    END IF;
+    IF p_notes IS NULL OR char_length(btrim(p_notes)) NOT BETWEEN 5 AND 2000 THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'INVALID_REVIEW_NOTES';
+    END IF;
+
+    v_new_status := v_app.status;
+    IF v_role IN ('admin', 'faculty') AND v_app.status = 'submitted' THEN
+        v_new_status := 'under_review';
+    END IF;
+
+    INSERT INTO public.application_reviews
+        (application_id, reviewer_account_id, reviewer_role, recommendation, notes)
+    VALUES (p_application_id, p_actor_account_id, v_role, p_recommendation, btrim(p_notes))
+    RETURNING id INTO v_review_id;
+
+    UPDATE public.student_applications
+       SET status                 = v_new_status,
+           review_recommendation  = p_recommendation,
+           review_notes           = btrim(p_notes),
+           reviewed_by_account_id = p_actor_account_id,
+           reviewed_at            = v_now
+     WHERE id = p_application_id;
+
+    v_result := jsonb_build_object(
+        'application_id', p_application_id,
+        'review_id', v_review_id,
+        'status', v_new_status,
+        'previous_status', v_app.status,
+        'review_recommendation', p_recommendation,
+        'reviewed_at', v_now,
+        'replayed', false
+    );
+
+    INSERT INTO public.rbac_audit_logs
+        (actor_account_id, actor_auth_user_id, action, target_type, target_id,
+         target_account_id, old_value, new_value, request_id, idempotency_key)
+    VALUES
+        (p_actor_account_id, v_auth_user, 'application_reviewed', 'student_application',
+         p_application_id, v_app.account_id,
+         jsonb_build_object('status', v_app.status,
+                            'review_recommendation', v_app.review_recommendation),
+         v_result, p_request_id, p_idempotency_key);
+
+    RETURN v_result;
+END;
+$$;
+
+-- 7.3 Change application status (workflow moves + Admin-only final decisions)
+--   * submitted -> under_review, under_review -> shortlisted : admin, faculty (scoped)
+--   * under_review|shortlisted -> approved|rejected         : admin only
+--   * pod_lead: no status changes (pending Member 1 confirmation)
+--   * approval never provisions an account or changes any role.
+CREATE FUNCTION public.admin_set_application_status(
+    p_actor_account_id uuid,
+    p_application_id   uuid,
+    p_new_status       text,
+    p_expected_status  text,
+    p_decision_notes   text,
+    p_rejection_reason text,
+    p_scope_pod_ids    uuid[],
+    p_idempotency_key  uuid,
+    p_request_id       text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_role        text;
+    v_status      text;
+    v_auth_user   uuid;
+    v_app         public.student_applications%ROWTYPE;
+    v_existing    public.rbac_audit_logs%ROWTYPE;
+    v_is_decision boolean := p_new_status IN ('approved', 'rejected');
+    v_now         timestamptz := pg_catalog.now();
+    v_prov        text;
+    v_result      jsonb;
+BEGIN
+    IF p_idempotency_key IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'IDEMPOTENCY_KEY_REQUIRED';
+    END IF;
+    IF p_new_status IS NULL
+       OR p_new_status NOT IN ('under_review', 'shortlisted', 'approved', 'rejected') THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'INVALID_STATUS';
+    END IF;
+
+    SELECT ua.account_status, ar.role, ua.auth_user_id
+      INTO v_status, v_role, v_auth_user
+      FROM public.user_accounts ua
+      JOIN public.account_roles ar ON ar.account_id = ua.id
+     WHERE ua.id = p_actor_account_id
+       FOR SHARE OF ua;
+    IF NOT FOUND OR v_status <> 'active' OR v_role NOT IN ('admin', 'faculty') THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC403', MESSAGE = 'FORBIDDEN';
+    END IF;
+    IF v_is_decision AND v_role <> 'admin' THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC403', MESSAGE = 'FORBIDDEN';
+    END IF;
+
+    SELECT * INTO v_app FROM public.student_applications
+     WHERE id = p_application_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC404', MESSAGE = 'APPLICATION_NOT_FOUND';
+    END IF;
+
+    IF v_role <> 'admin' AND (v_app.target_pod_id IS NULL
+                             OR p_scope_pod_ids IS NULL
+                             OR NOT (v_app.target_pod_id = ANY (p_scope_pod_ids))) THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC403', MESSAGE = 'FORBIDDEN';
+    END IF;
+
+    SELECT * INTO v_existing FROM public.rbac_audit_logs
+     WHERE idempotency_key = p_idempotency_key;
+    IF FOUND THEN
+        IF v_existing.action NOT IN ('application_status_changed', 'application_decided')
+           OR v_existing.target_id <> p_application_id
+           OR v_existing.actor_account_id IS DISTINCT FROM p_actor_account_id
+           OR (v_existing.new_value ->> 'status') IS DISTINCT FROM p_new_status THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'IDEMPOTENCY_KEY_REUSED';
+        END IF;
+        RETURN v_existing.new_value || jsonb_build_object('replayed', true);
+    END IF;
+
+    IF v_app.status IN ('approved', 'rejected') THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'APPLICATION_FINALIZED';
+    END IF;
+    IF p_expected_status IS NOT NULL AND p_expected_status <> v_app.status THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'STALE_STATUS';
+    END IF;
+    IF NOT ((v_app.status, p_new_status) IN (
+            ('submitted',    'under_review'),
+            ('under_review', 'shortlisted'),
+            ('under_review', 'approved'),
+            ('under_review', 'rejected'),
+            ('shortlisted',  'approved'),
+            ('shortlisted',  'rejected'))) THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'INVALID_TRANSITION';
+    END IF;
+
+    IF p_new_status = 'rejected' THEN
+        IF p_rejection_reason IS NULL
+           OR char_length(btrim(p_rejection_reason)) NOT BETWEEN 5 AND 1000 THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'REJECTION_REASON_REQUIRED';
+        END IF;
+    ELSIF p_rejection_reason IS NOT NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'REJECTION_REASON_NOT_ALLOWED';
+    END IF;
+    IF p_decision_notes IS NOT NULL AND (NOT v_is_decision
+                                        OR char_length(p_decision_notes) > 2000) THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'INVALID_DECISION_NOTES';
+    END IF;
+
+    UPDATE public.student_applications
+       SET status                = p_new_status,
+           decided_by_account_id = CASE WHEN v_is_decision THEN p_actor_account_id END,
+           decided_at            = CASE WHEN v_is_decision THEN v_now END,
+           decision_notes        = CASE WHEN v_is_decision THEN btrim(p_decision_notes) END,
+           rejection_reason      = CASE WHEN p_new_status = 'rejected'
+                                        THEN btrim(p_rejection_reason) END
+     WHERE id = p_application_id;
+
+    SELECT status INTO v_prov FROM public.account_provisioning_requests
+     WHERE application_id = p_application_id;
+
+    v_result := jsonb_build_object(
+        'application_id', p_application_id,
+        'status', p_new_status,
+        'previous_status', v_app.status,
+        'decided_at', CASE WHEN v_is_decision THEN v_now END,
+        'account_id', v_app.account_id,
+        'provisioning_status', COALESCE(v_prov, 'not_requested'),
+        'replayed', false
+    );
+
+    INSERT INTO public.rbac_audit_logs
+        (actor_account_id, actor_auth_user_id, action, target_type, target_id,
+         target_account_id, old_value, new_value, reason, request_id, idempotency_key)
+    VALUES
+        (p_actor_account_id, v_auth_user,
+         CASE WHEN v_is_decision THEN 'application_decided' ELSE 'application_status_changed' END,
+         'student_application', p_application_id, v_app.account_id,
+         jsonb_build_object('status', v_app.status),
+         v_result,
+         CASE WHEN p_new_status = 'rejected' THEN btrim(p_rejection_reason) END,
+         p_request_id, p_idempotency_key);
+
+    RETURN v_result;
+END;
+$$;
+
+-- 7.4 [APPROVAL REQUIRED: ACCESS CONTROL]  7B.3 objects ONLY
+ALTER TABLE public.application_reviews ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.application_reviews FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT, INSERT ON TABLE public.application_reviews TO service_role;
+
+-- RPC functions are exposed by PostgREST: only the backend (service_role)
+-- may execute them. SECURITY INVOKER => they also run with service_role's
+-- own (least-privilege) table rights, never with elevated owner rights.
+REVOKE EXECUTE ON FUNCTION
+    public.admin_record_application_review(uuid, uuid, text, text, uuid[], uuid, text),
+    public.admin_set_application_status(uuid, uuid, text, text, text, text, uuid[], uuid, text)
+FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION
+    public.admin_record_application_review(uuid, uuid, text, text, uuid[], uuid, text),
+    public.admin_set_application_status(uuid, uuid, text, text, text, text, uuid[], uuid, text)
+TO service_role;
+
 COMMIT;
 
 -- ============================================================================
@@ -586,6 +918,9 @@ COMMIT;
 -- destroys security audit history and decision records: prefer a forward fix.
 --
 -- BEGIN;
+--   DROP FUNCTION IF EXISTS public.admin_set_application_status(uuid, uuid, text, text, text, text, uuid[], uuid, text);
+--   DROP FUNCTION IF EXISTS public.admin_record_application_review(uuid, uuid, text, text, uuid[], uuid, text);
+--   DROP TABLE IF EXISTS public.application_reviews;
 --   DROP TRIGGER IF EXISTS trg_student_applications_status_transition ON public.student_applications;
 --   DROP FUNCTION IF EXISTS public.enforce_application_status_transition();
 --   DROP TABLE IF EXISTS public.account_provisioning_requests;

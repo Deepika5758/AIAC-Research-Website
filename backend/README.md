@@ -163,6 +163,10 @@ Stop the server using `Ctrl + C`.
 | GET | `/health` | Returns backend status and Supabase configuration indicator |
 | POST | `/api/v1/applications/` | Submits a student application |
 | GET | `/api/v1/auth/me` | Returns the caller's own account, canonical role and status (Bearer token required; fails closed with 503 until JWT config and migration 002 are in place) |
+| GET | `/api/v1/admin/applications` | Scoped, paginated application listing (admin / faculty / pod_lead) |
+| GET | `/api/v1/admin/applications/{application_id}` | Application detail with review history |
+| POST | `/api/v1/admin/applications/{application_id}/review` | Record a review / recommendation |
+| PATCH | `/api/v1/admin/applications/{application_id}/status` | Status change; final approve/reject is Admin-only |
 
 ### Application submission responses
 
@@ -189,7 +193,7 @@ From the backend directory:
 python -m unittest discover -s tests -v
 ```
 
-The current test suite contains 91 tests covering:
+The current test suite contains 154 tests covering:
 
 - Root and health endpoints
 - Application input validation
@@ -200,7 +204,9 @@ The current test suite contains 91 tests covering:
 - Database-backed account status and role authorization (injected test doubles)
 - `GET /api/v1/auth/me`, CORS `PATCH` preflight, application status transition matrix
 
-See `docs/phase7b/auth-rbac-backend-foundation.md` for the authentication design and required JWT configuration.
+- Admin Application Management APIs (scope, transitions, idempotency, atomic failure paths)
+
+See `docs/phase7b/admin-application-management-api.md` and `docs/phase7b/auth-rbac-backend-foundation.md` for the authentication design and required JWT configuration.
 
 ## 9. Security Notes
 

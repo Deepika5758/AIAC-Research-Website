@@ -18,10 +18,15 @@ class TestApplicationStatusMatrix(unittest.TestCase):
         self.assertEqual(set(APPLICATION_STATUSES),
                          {"submitted", "under_review", "shortlisted", "approved", "rejected"})
 
-    def test_reviewer_transitions(self):
-        for role in ("admin", "faculty", "pod_lead"):
+    def test_workflow_transitions(self):
+        for role in ("admin", "faculty"):
             self.assertTrue(is_transition_allowed("submitted", "under_review", role))
             self.assertTrue(is_transition_allowed("under_review", "shortlisted", role))
+
+    def test_pod_lead_is_recommendation_only(self):
+        # Phase 7B.3: Pod Leads may not change status (incl. shortlist) until confirmed.
+        for (src, dst) in ALLOWED_TRANSITIONS:
+            self.assertFalse(is_transition_allowed(src, dst, "pod_lead"), (src, dst))
 
     def test_final_decisions_admin_only(self):
         for src in ("under_review", "shortlisted"):

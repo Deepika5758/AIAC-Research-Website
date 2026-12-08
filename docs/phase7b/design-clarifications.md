@@ -39,8 +39,8 @@ student_applications.account_id  ->  user_accounts.id  ->  user_accounts.auth_us
 
 | From → To | Allowed roles | Scope requirement |
 |---|---|---|
-| `submitted → under_review` | admin, faculty, pod_lead | faculty/pod_lead: `target_pod_id` must be in caller's assigned pods |
-| `under_review → shortlisted` | admin, faculty, pod_lead | same as above |
+| `submitted → under_review` | admin, faculty *(pod_lead removed in 7B.3)* | faculty/pod_lead: `target_pod_id` must be in caller's assigned pods |
+| `under_review → shortlisted` | admin, faculty *(pod_lead removed in 7B.3, pending confirmation)* | same as above |
 | `under_review → approved` | **admin only** | global |
 | `under_review → rejected` | **admin only** (`rejection_reason` required) | global |
 | `shortlisted → approved` | **admin only** | global |
@@ -55,6 +55,7 @@ student_applications.account_id  ->  user_accounts.id  ->  user_accounts.auth_us
 - Applications with `target_pod_id IS NULL` are visible and actionable only by admin. Scoped reviewers fail closed.
 
 ### Consistency with the RBAC permission matrix
+- **Phase 7B.3 update:** Pod Leads are recommendation-only. They may record reviews, but they cannot change status (including shortlist) until Member 1 confirms otherwise. See `admin-application-management-api.md`.
 - "Final approval belongs exclusively to admin" (Decision 1): consistent. Approve and reject are admin-only.
 - Faculty / Pod Lead "recommendations only" (Decisions 1, 4): consistent only if `under_review` and `shortlisted` are treated as **review workflow states, not decisions**. Neither grants an account or role. **Member 1 should confirm** that Pod Leads may shortlist. The stricter alternative is admin/faculty-only shortlisting.
 - Application status is separate from account status (`user_accounts.account_status`) and from provisioning status (`account_provisioning_requests.status`).
