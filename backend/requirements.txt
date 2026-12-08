@@ -3,3 +3,4 @@ uvicorn==0.54.0
 supabase==2.33.0
 python-dotenv==1.2.4
 psycopg2-binary==2.9.13
+PyJWT[crypto]==2.12.1

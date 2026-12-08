@@ -132,6 +132,8 @@ SUPABASE_KEY=your_supabase_anon_key
 SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 ```
 
+JWT verification variables (`SUPABASE_JWT_*`, `SUPABASE_JWKS_URL`) are listed in `.env.example`. Leave them blank until the live signing configuration is verified.
+
 Use your own Supabase project credentials. Never commit the actual `.env` file.
 
 ## 6. Running the Backend
@@ -160,6 +162,7 @@ Stop the server using `Ctrl + C`.
 | GET | `/` | Returns API information |
 | GET | `/health` | Returns backend status and Supabase configuration indicator |
 | POST | `/api/v1/applications/` | Submits a student application |
+| GET | `/api/v1/auth/me` | Returns the caller's own account, canonical role and status (Bearer token required; fails closed with 503 until JWT config and migration 002 are in place) |
 
 ### Application submission responses
 
@@ -186,13 +189,18 @@ From the backend directory:
 python -m unittest discover -s tests -v
 ```
 
-The current test suite contains 12 tests covering:
+The current test suite contains 91 tests covering:
 
 - Root and health endpoints
 - Application input validation
 - USN and email normalization
 - Invalid input handling
 - API success and error handling
+- Stateless JWT verification (synthetic local keys only)
+- Database-backed account status and role authorization (injected test doubles)
+- `GET /api/v1/auth/me`, CORS `PATCH` preflight, application status transition matrix
+
+See `docs/phase7b/auth-rbac-backend-foundation.md` for the authentication design and required JWT configuration.
 
 ## 9. Security Notes
 

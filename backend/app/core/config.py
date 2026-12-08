@@ -54,6 +54,41 @@ class Settings:
         "SUPABASE_SERVICE_ROLE_KEY", ""
     ).strip()
 
+    # --------------------------------------------------------------------------
+    # Supabase Auth JWT verification (Member 2 - Phase 7B.2)
+    #
+    # There are deliberately NO defaults that assume a signing algorithm, issuer
+    # or key location. If the trusted configuration is missing or inconsistent,
+    # every protected endpoint fails closed (HTTP 503). See
+    # docs/phase7b/auth-rbac-backend-foundation.md for the live verification
+    # steps required before these values are filled in.
+    # --------------------------------------------------------------------------
+
+    # Comma-separated allowlist, e.g. "ES256" or "RS256" (asymmetric, JWKS) or
+    # "HS256" (legacy shared secret). Symmetric and asymmetric must not be mixed.
+    SUPABASE_JWT_ALGORITHMS: str = os.getenv("SUPABASE_JWT_ALGORITHMS", "").strip()
+
+    # Exact expected "iss" claim, e.g. https://<project-ref>.supabase.co/auth/v1
+    SUPABASE_JWT_ISSUER: str = os.getenv("SUPABASE_JWT_ISSUER", "").strip()
+
+    # Expected "aud" claim for signed-in users.
+    SUPABASE_JWT_AUDIENCE: str = os.getenv(
+        "SUPABASE_JWT_AUDIENCE", "authenticated"
+    ).strip()
+
+    # Trusted JWKS endpoint (asymmetric algorithms only). Must be https.
+    # Key URLs supplied inside tokens (jku / x5u) are never used.
+    SUPABASE_JWKS_URL: str = os.getenv("SUPABASE_JWKS_URL", "").strip()
+
+    # Legacy JWT secret (HS256 only). Backend only. This is NOT the anon key
+    # and NOT the service-role key; those are rejected if supplied here.
+    SUPABASE_JWT_SECRET: str = os.getenv("SUPABASE_JWT_SECRET", "").strip()
+
+    # Allowed clock skew for exp / nbf / iat checks (capped in security.py).
+    SUPABASE_JWT_LEEWAY_SECONDS: str = os.getenv(
+        "SUPABASE_JWT_LEEWAY_SECONDS", "30"
+    ).strip()
+
     @property
     def is_supabase_configured(self) -> bool:
         """Check whether valid Supabase credentials have been configured."""
