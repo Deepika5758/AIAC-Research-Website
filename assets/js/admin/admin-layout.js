@@ -24,6 +24,7 @@
     initActiveNavLinks();
     initProfileDropdown();
     initNotifications();
+    initLogoutAction();
   });
 
   /**
@@ -293,6 +294,47 @@
         }
       }, 300);
     }, 3200);
+  }
+
+  /**
+   * 6. Logout Action (Phase 7B.1)
+   * Calls Supabase Auth signOut() and clears transient UI state before returning to login.
+   */
+  function initLogoutAction() {
+    var logoutLinks = document.querySelectorAll('a[href="#logout"]');
+    if (!logoutLinks.length) return;
+
+    logoutLinks.forEach(function (link) {
+      link.addEventListener('click', async function (e) {
+        e.preventDefault();
+
+        // Reset transient layout UI state
+        var dropdown = document.getElementById('admin-profile-dropdown');
+        var profileBtn = document.getElementById('admin-profile-btn');
+        var sidebar = document.getElementById('admin-sidebar');
+        var backdrop = document.getElementById('admin-sidebar-backdrop');
+        if (dropdown) dropdown.classList.remove('open');
+        if (profileBtn) profileBtn.setAttribute('aria-expanded', 'false');
+        if (sidebar) sidebar.classList.remove('mobile-open');
+        if (backdrop) backdrop.classList.remove('open');
+        document.body.style.overflow = '';
+
+        try {
+          if (window.AIAC_AUTH && typeof window.AIAC_AUTH.signOut === 'function') {
+            await window.AIAC_AUTH.signOut();
+          } else {
+            var authModule = await import('../auth/auth-service.js');
+            if (authModule && typeof authModule.signOut === 'function') {
+              await authModule.signOut();
+            }
+          }
+        } catch (_err) {
+          // Proceed safely to login screen even if auth service failed to load
+        }
+
+        window.location.href = '../auth/login.html?logged_out=1';
+      });
+    });
   }
 
   // Expose toast helper for future admin pages

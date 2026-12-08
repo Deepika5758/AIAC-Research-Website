@@ -582,3 +582,22 @@ header.header-scrolled {
     transform: none !important;
   }
 }
+
+/* Preserve usable public navigation between tablet and desktop widths. */
+@media (min-width: 768px) and (max-width: 1099px) {
+  header nav.hidden.md\:flex {
+    display: none !important;
+  }
+
+  #mobile-menu-button.md\:hidden {
+    display: inline-flex !important;
+  }
+
+  #mobile-menu.md\:hidden.hidden {
+    display: none !important;
+  }
+
+  #mobile-menu.md\:hidden:not(.hidden) {
+    display: block !important;
+  }
+}
