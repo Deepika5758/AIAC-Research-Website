@@ -162,11 +162,19 @@ Stop the server using `Ctrl + C`.
 | GET | `/` | Returns API information |
 | GET | `/health` | Returns backend status and Supabase configuration indicator |
 | POST | `/api/v1/applications/` | Submits a student application |
-| GET | `/api/v1/auth/me` | Returns the caller's own account, canonical role and status (Bearer token required; fails closed with 503 until JWT config and migration 002 are in place) |
-| GET | `/api/v1/admin/applications` | Scoped, paginated application listing (admin / faculty / pod_lead) |
-| GET | `/api/v1/admin/applications/{application_id}` | Application detail with review history |
-| POST | `/api/v1/admin/applications/{application_id}/review` | Record a review / recommendation |
-| PATCH | `/api/v1/admin/applications/{application_id}/status` | Status change; final approve/reject is Admin-only |
+| GET | `/api/v1/auth/me` | Returns the caller's own account, canonical role, status and assigned pod (Bearer token required; fails closed with 503 until JWT config and migration 002 are in place) |
+| GET | `/api/v1/admin/applications` | Paginated application listing (**Admin-only** in the initial release) |
+| GET | `/api/v1/admin/applications/{application_id}` | Application detail with review history (Admin-only) |
+| POST | `/api/v1/admin/applications/{application_id}/review` | Record a review / recommendation (Admin-only) |
+| PATCH | `/api/v1/admin/applications/{application_id}/status` | Status change incl. approve/reject (Admin-only) |
+| POST | `/api/v1/admin/applications/{application_id}/provision` | Provision a pending institutional account + invitation for an approved application (Admin-only) |
+| GET | `/api/v1/admin/applications/{application_id}/provisioning` | Provisioning / invitation status (Admin-only) |
+| GET | `/api/v1/admin/users` | Search / filter / paginate institutional accounts (Admin-only) |
+| GET | `/api/v1/admin/users/{user_id}` | Account detail incl. role and assigned pod (Admin-only) |
+| PATCH | `/api/v1/admin/users/{user_id}/role` | Assign a non-admin role (Admin-only) |
+| PATCH | `/api/v1/admin/users/{user_id}/status` | Activate / suspend / deactivate / reactivate (Admin-only) |
+| GET / PUT / DELETE | `/api/v1/admin/users/{user_id}/pod` | Read / assign or change / remove the member's pod (Admin-only) |
+| GET | `/api/v1/admin/pods` | Pods for the assignment dropdown (Admin-only) |
 
 ### Application submission responses
 
@@ -193,7 +201,7 @@ From the backend directory:
 python -m unittest discover -s tests -v
 ```
 
-The current test suite contains 154 tests covering:
+The current test suite contains 200 tests covering:
 
 - Root and health endpoints
 - Application input validation
@@ -204,9 +212,11 @@ The current test suite contains 154 tests covering:
 - Database-backed account status and role authorization (injected test doubles)
 - `GET /api/v1/auth/me`, CORS `PATCH` preflight, application status transition matrix
 
-- Admin Application Management APIs (scope, transitions, idempotency, atomic failure paths)
+- Admin Application Management APIs (Admin-only initial release, transitions, idempotency, atomic failure paths)
+- Account provisioning with an injected Supabase Auth admin double (no real users or emails)
+- Admin User Management and basic pod assignment
 
-See `docs/phase7b/admin-application-management-api.md` and `docs/phase7b/auth-rbac-backend-foundation.md` for the authentication design and required JWT configuration.
+See `docs/phase7b/account-provisioning-user-management.md`, `docs/phase7b/admin-application-management-api.md` and `docs/phase7b/auth-rbac-backend-foundation.md` for the authentication design and required JWT configuration.
 
 ## 9. Security Notes
 

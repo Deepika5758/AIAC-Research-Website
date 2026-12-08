@@ -46,12 +46,12 @@ ok("001_initial_schema applied");
 
 const snapshot = async () => JSON.stringify((await db.query(`
   SELECT 'grant' k, table_name::text t, grantee::text g, privilege_type::text p FROM information_schema.role_table_grants
-   WHERE table_schema='public' AND table_name NOT IN ('user_accounts','account_roles','rbac_audit_logs','account_provisioning_requests','application_reviews')
+   WHERE table_schema='public' AND table_name NOT IN ('user_accounts','account_roles','rbac_audit_logs','account_provisioning_requests','application_reviews','account_pod_assignments')
   UNION ALL
   SELECT 'policy', tablename::text, policyname::text, coalesce(qual,'')||'|'||coalesce(with_check,'')||'|'||cmd FROM pg_policies WHERE schemaname='public'
   UNION ALL
   SELECT 'rls', relname::text, '', relrowsecurity::text FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r'
-     AND relname NOT IN ('user_accounts','account_roles','rbac_audit_logs','account_provisioning_requests','application_reviews')
+     AND relname NOT IN ('user_accounts','account_roles','rbac_audit_logs','account_provisioning_requests','application_reviews','account_pod_assignments')
   ORDER BY 1,2,3,4`)).rows);
 const before = await snapshot();
 
@@ -179,7 +179,11 @@ const audits = () => scalar(`SELECT count(*)::int FROM public.rbac_audit_logs`);
 const reviews = () => scalar(`SELECT count(*)::int FROM public.application_reviews`);
 const st = (app) => scalar(`SELECT status FROM public.student_applications WHERE id=${app}`);
 
-await expectCode("faculty review outside pod scope denied", review(FAC, R1, P2, K(1)), "AC403");
+// INITIAL RELEASE (7B.4): application administration is Admin-only inside the functions.
+for (const [who, id] of [["faculty", FAC], ["pod_lead", PL]]) {
+  await expectCode(`${who} review denied even in scope (admin-only release)`, review(id, R1, P1, K(1)), "AC403");
+  await expectCode(`${who} status change denied even in scope`, setStatus(id, R1, "under_review", { scope: P1, key: K(2) }), "AC403");
+}
 await expectCode("faculty review with no scope denied", review(FAC, R1, "NULL", K(1)), "AC403");
 await expectCode("unknown application -> AC404", review(A, "gen_random_uuid()", "NULL", K(1)), "AC404");
 await expectCode("suspended admin denied", review(SUS, R1, "NULL", K(1)), "AC403");
@@ -187,24 +191,19 @@ await expectCode("invalid recommendation rejected", review(A, R1, "NULL", K(1), 
 await expectCode("short review notes rejected", review(A, R1, "NULL", K(1), "needs_followup", "ok"), "AC422");
 
 let a0 = await audits(), r0 = await reviews();
-await expectOk("pod_lead scoped review records recommendation", review(PL, R1, P1, K(2), "needs_followup"));
-(await st(R1)) === "submitted" ? ok("pod_lead review does NOT change status") : bad("pod_lead changed status");
-await expectOk("faculty scoped review", review(FAC, R1, P1, K(3)));
-(await st(R1)) === "under_review" ? ok("faculty review moves submitted -> under_review") : bad("faculty review status");
-(await audits()) === a0 + 2 && (await reviews()) === r0 + 2 ? ok("one review row + one audit row per review") : bad("review/audit counts");
-const replay = await db.query(review(FAC, R1, P1, K(3)));
-JSON.stringify(replay.rows[0]).includes('"replayed": true') || JSON.stringify(replay.rows[0]).includes('"replayed":true')
-  ? ok("review retry with same idempotency key is replayed") : bad("replay flag", JSON.stringify(replay.rows[0]));
-(await audits()) === a0 + 2 && (await reviews()) === r0 + 2 ? ok("replay creates no duplicate review/audit") : bad("replay duplicated");
-await expectCode("idempotency key reused on another application", review(FAC, R2, P1, K(3)), "AC409", "IDEMPOTENCY_KEY_REUSED");
+await expectOk("admin review", review(A, R1, "NULL", K(3)));
+(await st(R1)) === "under_review" ? ok("admin review moves submitted -> under_review") : bad("admin review status");
+(await audits()) === a0 + 1 && (await reviews()) === r0 + 1 ? ok("one review row + one audit row per review") : bad("review/audit counts");
+const replay = Object.values((await db.query(review(A, R1, "NULL", K(3)))).rows[0])[0];
+replay.replayed === true ? ok("review retry with same idempotency key is replayed") : bad("replay flag", JSON.stringify(replay));
+(await audits()) === a0 + 1 && (await reviews()) === r0 + 1 ? ok("replay creates no duplicate review/audit") : bad("replay duplicated");
+await expectCode("idempotency key reused on another application", review(A, R2, "NULL", K(3)), "AC409", "IDEMPOTENCY_KEY_REUSED");
 
-await expectCode("pod_lead cannot change status", setStatus(PL, R1, "shortlisted", { scope: P1, key: K(10) }), "AC403");
 await expectCode("faculty cannot approve", setStatus(FAC, R1, "approved", { scope: P1, key: K(11) }), "AC403");
-await expectCode("faculty cannot reject", setStatus(FAC, R1, "rejected", { reason: "'Not a fit for the cohort'", scope: P1, key: K(12) }), "AC403");
-await expectCode("faculty status change outside scope denied", setStatus(FAC, R1, "shortlisted", { scope: P2, key: K(13) }), "AC403");
+await expectCode("pod_lead cannot reject", setStatus(PL, R1, "rejected", { reason: "'Not a fit for the cohort'", scope: P1, key: K(12) }), "AC403");
 await expectCode("invalid transition under_review -> submitted", setStatus(A, R1, "submitted", { key: K(14) }), "AC422");
 await expectCode("stale expected_status -> conflict", setStatus(A, R1, "shortlisted", { exp: "'submitted'", key: K(15) }), "AC409", "STALE_STATUS");
-await expectOk("faculty scoped under_review -> shortlisted", setStatus(FAC, R1, "shortlisted", { exp: "'under_review'", scope: P1, key: K(16) }));
+await expectOk("admin under_review -> shortlisted", setStatus(A, R1, "shortlisted", { exp: "'under_review'", key: K(16) }));
 await expectCode("reject requires reason", setStatus(A, R1, "rejected", { key: K(17) }), "AC422", "REJECTION_REASON_REQUIRED");
 await expectCode("rejection reason only with rejected", setStatus(A, R1, "approved", { reason: "'should not be here'", key: K(18) }), "AC422");
 
@@ -240,6 +239,142 @@ await db.exec("RESET ROLE");
 await expectCode("service_role cannot UPDATE review history", `SET ROLE service_role; UPDATE public.application_reviews SET notes='tampered'`, "42501");
 await db.exec("RESET ROLE");
 await expectCode("review history is append-only (owner)", `UPDATE public.application_reviews SET notes='tampered notes'`, "P0001");
+
+// --- Phase 7B.4: provisioning, user management, pod assignment ----------------
+const val = async (sql) => Object.values((await db.query(sql)).rows[0])[0];
+const NEWU = "00000000-0000-4000-8000-00000000aa01", NEWU2 = "00000000-0000-4000-8000-00000000aa02";
+await db.exec(`INSERT INTO auth.users VALUES ('${NEWU}','r1@example.com'),('${NEWU2}','r3@example.com')`);
+const begin = (actor, app, role = "student") => `SELECT public.admin_begin_provisioning('${actor}', ${app}, '${role}', 120)`;
+const ident = (req, lease, uid, rec = "false") => `SELECT public.admin_record_provisioning_identity('${A}', '${req}', ${lease}, '${uid}', ${rec})`;
+const complete = (req, lease) => `SELECT public.admin_complete_provisioning('${A}', '${req}', ${lease})`;
+const outcome = (req, lease, o, code = "NULL", rel = "true") => `SELECT public.admin_record_provisioning_outcome('${A}', '${req}', ${lease}, '${o}', ${code}, ${rel})`;
+const q = (v) => v ? `'${v}'::uuid` : "NULL";
+
+await expectCode("faculty cannot begin provisioning", begin(FAC, R1), "AC403");
+await expectCode("unapproved application cannot be provisioned", begin(A, R2), "AC409", "APPLICATION_NOT_APPROVED");
+await expectCode("provisioning cannot assign admin", begin(A, R1, "admin"), "AC422", "INVALID_PROVISIONING_ROLE");
+let st1 = await val(begin(A, R1));
+st1.status === "requested" && st1.lease_token && st1.attempt_count === 1 ? ok("begin provisioning takes a lease") : bad("begin", JSON.stringify(st1));
+await expectCode("concurrent begin blocked by lease", begin(A, R1), "AC409", "PROVISIONING_IN_PROGRESS");
+await expectCode("complete before identity rejected", complete(st1.request_id, q(st1.lease_token)), "AC409", "INVALID_PROVISIONING_STATE");
+await expectCode("stale lease fenced out", ident(st1.request_id, q("00000000-0000-4000-8000-000000000999"), NEWU), "AC409", "PROVISIONING_LEASE_LOST");
+await expectCode("identity already linked to an account rejected", ident(st1.request_id, q(st1.lease_token), A), "AC409", "AUTH_IDENTITY_IN_USE");
+let st2 = await val(ident(st1.request_id, q(st1.lease_token), NEWU));
+st2.status === "auth_identity_created" && st2.auth_user_id === NEWU ? ok("identity recorded") : bad("identity", JSON.stringify(st2));
+await expectOk("identity record is idempotent", ident(st1.request_id, q(st1.lease_token), NEWU));
+await expectOk("retryable error recorded + lease released", outcome(st1.request_id, q(st1.lease_token), "retryable_error", "'DB_UNAVAILABLE'"));
+await expectCode("role mismatch on resume rejected", begin(A, R1, "scholar"), "AC409", "PROVISIONING_ROLE_MISMATCH");
+const st3 = await val(begin(A, R1));
+st3.status === "auth_identity_created" && st3.attempt_count === 2 ? ok("resume after failure keeps state") : bad("resume", JSON.stringify(st3));
+const st4 = await val(complete(st3.request_id, q(st3.lease_token)));
+const newAcct = st4.account_id;
+st4.status === "completed" && newAcct ? ok("account created atomically") : bad("complete", JSON.stringify(st4));
+(await scalar(`SELECT account_status || ':' || (SELECT role FROM public.account_roles WHERE account_id='${newAcct}') FROM public.user_accounts WHERE id='${newAcct}'`)) === "pending:student"
+  ? ok("new account is pending with assigned role (no protected access yet)") : bad("account state");
+(await scalar(`SELECT account_id::text FROM public.student_applications WHERE id=${R1}`)) === newAcct ? ok("application linked to account") : bad("app link");
+(await scalar(`SELECT status FROM public.student_applications WHERE id=${R1}`)) === "approved" ? ok("application stays approved") : bad("app status");
+await expectOk("complete is idempotent", complete(st3.request_id, q(st3.lease_token)));
+await expectOk("invitation failure recorded separately", outcome(st3.request_id, q(st3.lease_token), "invitation_failed", "'INVITE_DELIVERY_FAILED'", "false"));
+(await scalar(`SELECT status || ':' || invitation_status FROM public.account_provisioning_requests WHERE id='${st3.request_id}'`)) === "completed:failed"
+  ? ok("provisioning completed while invitation failed") : bad("invitation outcome");
+await expectOk("invitation retry recorded", outcome(st3.request_id, q(st3.lease_token), "invitation_sent"));
+const st6 = await val(begin(A, R1));
+st6.status === "completed" && st6.lease_token ? ok("completed request can be re-leased for invitation resend") : bad("resend lease");
+await expectCode("raw error text rejected (codes only)", outcome(st6.request_id, q(st6.lease_token), "retryable_error", "'Some raw error with an@email'"), "AC422", "INVALID_ERROR_CODE");
+await expectOk("release lease", outcome(st6.request_id, q(st6.lease_token), "release"));
+
+// DB failure after Auth success: account insert conflicts -> full rollback, then compensation.
+await db.exec(appInsert("AIAC-R3", "USNR3", "r3@example.com"));
+const R3 = `(SELECT id FROM public.student_applications WHERE application_ref='AIAC-R3')`;
+await db.exec(`${setStatus(A, R3, "under_review", { key: K(50) })}; ${setStatus(A, R3, "approved", { key: K(51) })};`);
+const s5 = await val(begin(A, R3));
+await db.exec(ident(s5.request_id, q(s5.lease_token), NEWU2));
+const X = "00000000-0000-4000-8000-00000000aa03";
+await db.exec(`INSERT INTO auth.users VALUES ('${X}','other@example.com'); BEGIN;
+  INSERT INTO public.user_accounts (id, auth_user_id, full_name, email) VALUES ('${X}','${X}','Racer','r3@example.com');
+  INSERT INTO public.account_roles (account_id, role) VALUES ('${X}','student'); COMMIT;`);
+const ac0 = await scalar(`SELECT count(*)::int FROM public.user_accounts`);
+await expectCode("account creation conflict aborts atomically", complete(s5.request_id, q(s5.lease_token)), "AC409", "ACCOUNT_ALREADY_EXISTS");
+(await scalar(`SELECT count(*)::int FROM public.user_accounts`)) === ac0
+  && (await scalar(`SELECT status FROM public.account_provisioning_requests WHERE id='${s5.request_id}'`)) === "auth_identity_created"
+  && (await scalar(`SELECT account_id IS NULL FROM public.student_applications WHERE id=${R3}`))
+  ? ok("no partial account/role/link after DB failure") : bad("partial provisioning state");
+await expectOk("compensation recorded", outcome(s5.request_id, q(s5.lease_token), "compensated", "'DUPLICATE_ACCOUNT'"));
+await expectCode("failed request needs admin review before retry", begin(A, R3), "AC409", "PROVISIONING_REQUIRES_REVIEW");
+
+// --- User management ---------------------------------------------------------
+const setRole = (actor, acct, role, key, reason = "NULL") => `SELECT public.admin_set_account_role('${actor}', '${acct}', '${role}', ${reason}, ${key}, NULL)`;
+const setAcct = (actor, acct, s, key, reason = "NULL") => `SELECT public.admin_set_account_status('${actor}', '${acct}', '${s}', ${reason}, ${key}, NULL)`;
+await expectCode("faculty cannot change roles", setRole(FAC, newAcct, "scholar", K(60)), "AC403");
+await expectCode("admin role cannot be assigned via role API", setRole(A, newAcct, "admin", K(61)), "AC403", "ADMIN_ASSIGNMENT_NOT_PERMITTED");
+await expectCode("unknown role rejected", setRole(A, newAcct, "superuser", K(62)), "AC422", "INVALID_ROLE");
+const sv0 = await scalar(`SELECT state_version::int FROM public.user_accounts WHERE id='${newAcct}'`);
+await expectOk("admin assigns scholar role", setRole(A, newAcct, "scholar", K(63), "'Joined Pod 01'"));
+(await scalar(`SELECT role FROM public.account_roles WHERE account_id='${newAcct}'`)) === "scholar"
+  && (await scalar(`SELECT state_version::int FROM public.user_accounts WHERE id='${newAcct}'`)) === sv0 + 1
+  ? ok("role updated and state_version bumped") : bad("role update");
+const rr = await val(setRole(A, newAcct, "scholar", K(63), "'Joined Pod 01'"));
+rr.replayed === true ? ok("role change replay is idempotent") : bad("role replay");
+await expectCode("unchanged role rejected", setRole(A, newAcct, "scholar", K(64)), "AC409", "ROLE_UNCHANGED");
+await expectCode("admin cannot change own role", setRole(A, A, "faculty", K(65)), "AC409", "SELF_MODIFICATION_NOT_ALLOWED");
+await expectCode("only active admin cannot suspend self", setAcct(A, A, "suspended", K(66), "'Testing self suspend'"), "AC409", "SELF_MODIFICATION_NOT_ALLOWED");
+await expectOk("activate pending account", setAcct(A, newAcct, "active", K(67)));
+(await scalar(`SELECT activated_by_account_id::text FROM public.user_accounts WHERE id='${newAcct}'`)) === A ? ok("activation metadata recorded") : bad("activation");
+await expectCode("suspension requires reason", setAcct(A, newAcct, "suspended", K(68)), "AC422", "REASON_REQUIRED");
+await expectOk("suspend account", setAcct(A, newAcct, "suspended", K(69), "'Policy violation review'"));
+await expectOk("reactivate account", setAcct(A, newAcct, "active", K(70)));
+await expectOk("deactivate account", setAcct(A, newAcct, "inactive", K(71), "'Left the programme'"));
+await expectCode("invalid lifecycle transition", setAcct(A, newAcct, "suspended", K(72), "'Not allowed from inactive'"), "AC409", "INVALID_STATUS_TRANSITION");
+await expectOk("reactivate inactive account", setAcct(A, newAcct, "active", K(73)));
+// Last active admin: promote via SQL a second admin, demote it, then the remaining admin is protected.
+const A2 = "00000000-0000-4000-8000-0000000000a2";
+await db.exec(`INSERT INTO auth.users VALUES ('${A2}','a2@example.com'); BEGIN;
+  INSERT INTO public.user_accounts (id, auth_user_id, full_name, email, account_status) VALUES ('${A2}','${A2}','Admin Two','a2@example.com','active');
+  INSERT INTO public.account_roles (account_id, role) VALUES ('${A2}','admin'); COMMIT;`);
+await expectOk("admin may demote another admin while one remains", setRole(A, A2, "faculty", K(74), "'Role change'"));
+await expectCode("demoted admin can no longer administer", setRole(A2, A, "faculty", K(75)), "AC403");
+const adminsActive = await scalar(`SELECT count(*)::int FROM public.user_accounts ua JOIN public.account_roles ar ON ar.account_id=ua.id WHERE ar.role='admin' AND ua.account_status='active'`);
+adminsActive === 1 ? ok("exactly one active admin remains (last-admin invariant)") : bad("admin count", adminsActive);
+
+// --- Pod assignment ------------------------------------------------------------
+const setPod = (actor, acct, pod, key) => `SELECT public.admin_set_account_pod('${actor}', '${acct}', ${pod}, ${key}, NULL)`;
+const POD1U = "'11111111-0000-4000-8000-000000000001'::uuid", POD2U = "'22222222-0000-4000-8000-000000000002'::uuid";
+const pp0 = await scalar(`SELECT (SELECT count(*) FROM public.people) + (SELECT count(*) FROM public.person_pods)`);
+await expectCode("non-admin cannot assign pods", setPod(FAC, newAcct, POD1U, K(80)), "AC403");
+await expectCode("unknown pod rejected", setPod(A, newAcct, "gen_random_uuid()", K(81)), "AC422", "INVALID_POD");
+await expectCode("unknown account rejected", setPod(A, "00000000-0000-4000-8000-00000000dead", POD1U, K(82)), "AC404");
+await expectOk("assign pod", setPod(A, newAcct, POD1U, K(83)));
+await expectCode("duplicate pod assignment rejected", setPod(A, newAcct, POD1U, K(84)), "AC409", "POD_ALREADY_ASSIGNED");
+const pr = await val(setPod(A, newAcct, POD1U, K(83)));
+pr.replayed === true ? ok("pod assignment replay is idempotent") : bad("pod replay");
+const ch = await val(setPod(A, newAcct, POD2U, K(85)));
+ch.previous_pod_id === "11111111-0000-4000-8000-000000000001" ? ok("change pod records previous pod") : bad("pod change", JSON.stringify(ch));
+(await scalar(`SELECT count(*)::int FROM public.account_pod_assignments WHERE account_id='${newAcct}'`)) === 1 ? ok("one pod per member") : bad("pod rows");
+await expectOk("remove pod assignment", setPod(A, newAcct, "NULL", K(86)));
+await expectCode("remove with no assignment rejected", setPod(A, newAcct, "NULL", K(87)), "AC409", "NO_POD_ASSIGNMENT");
+(await scalar(`SELECT (SELECT count(*) FROM public.people) + (SELECT count(*) FROM public.person_pods)`)) === pp0
+  ? ok("no applicant data published to people/person_pods") : bad("directory changed");
+(await scalar(`SELECT count(*)::int FROM public.rbac_audit_logs WHERE action IN ('pod_assigned','pod_unassigned') AND target_id='${newAcct}'`)) === 3
+  ? ok("pod changes audited") : bad("pod audit count");
+
+// PostgREST embed hints used by the backend must name real FK constraints.
+for (const fk of ["account_roles_account_id_fkey", "account_pod_assignments_account_id_fkey"]) {
+  (await scalar(`SELECT count(*)::int FROM pg_constraint WHERE conname='${fk}' AND contype='f'`)) === 1
+    ? ok(`FK hint ${fk} exists`) : bad(`missing FK ${fk}`);
+}
+// --- Least privilege for 7B.4 objects -----------------------------------------
+for (const r of ["anon", "authenticated"]) for (const p of ["SELECT", "INSERT", "UPDATE", "DELETE"])
+  if (await scalar(`SELECT has_table_privilege('${r}','public.account_pod_assignments','${p}')`)) bad(`${r} ${p} on account_pod_assignments`);
+ok("account_pod_assignments: no anon/authenticated privileges");
+for (const fn of ["admin_begin_provisioning", "admin_set_account_role", "admin_set_account_status", "admin_set_account_pod", "aiac_require_active_admin"]) {
+  const leak = await scalar(`SELECT bool_or(has_function_privilege('authenticated', oid, 'EXECUTE') OR has_function_privilege('anon', oid, 'EXECUTE')) FROM pg_proc WHERE proname='${fn}'`);
+  leak ? bad(`${fn} executable by anon/authenticated`) : ok(`${fn} not executable by anon/authenticated`);
+}
+await expectOk("service_role can run pod assignment (SECURITY INVOKER rights suffice)",
+  `SET ROLE service_role; ${setPod(A, newAcct, POD1U, K(90))}; RESET ROLE;`);
+await db.exec("RESET ROLE");
+await expectOk("service_role can run provisioning begin", `SET ROLE service_role; ${begin(A, R1)}; RESET ROLE;`);
+await db.exec("RESET ROLE");
 
 // --- Least privilege on NEW objects -------------------------------------------
 const priv = async (role, table, p) => scalar(`SELECT has_table_privilege('${role}','public.${table}','${p}')`);

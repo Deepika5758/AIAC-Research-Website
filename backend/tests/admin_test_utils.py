@@ -155,6 +155,9 @@ class InMemoryApplicationRepository:
             raise map_function_error(exc.code, exc.message) from exc
 
     def _locked_app(self, actor_account_id, application_id, allowed_roles, scope):
+        # Mirrors the SQL functions: initial release is Admin-only.
+        from app.core.permissions import application_admin_roles
+        allowed_roles = application_admin_roles(frozenset(allowed_roles))
         actor = self._actor(actor_account_id)
         if actor is None or actor.account_status != "active" or len(actor.roles) != 1 \
                 or actor.roles[0] not in allowed_roles:

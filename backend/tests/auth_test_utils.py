@@ -114,6 +114,7 @@ class InMemoryAccountRepository:
                  pods: Optional[Dict[UUID, Tuple[PodAssignment, ...]]] = None):
         self.accounts = accounts or {}
         self.pods = pods or {}
+        self.account_pods: Dict[UUID, object] = {}
         self.fail = fail
         self.lookups = 0
 
@@ -127,6 +128,11 @@ class InMemoryAccountRepository:
         if self.fail:
             raise AccountLookupError("synthetic lookup failure")
         return self.pods.get(person_id, ())
+
+    def get_account_pod(self, account_id: UUID):
+        if self.fail:
+            raise AccountLookupError("synthetic lookup failure")
+        return self.account_pods.get(account_id)
 
 
 def make_account(auth_user_id: UUID, status: str = "active", roles=("student",), **overrides) -> AccountRecord:

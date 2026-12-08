@@ -1,4 +1,6 @@
-"""Admin Application Management router (Member 2 - Phase 7B.3).
+"""Admin Application Management router (Member 2 - Phase 7B.3 / 7B.4).
+
+INITIAL RELEASE: every endpoint is Admin-only (app/core/permissions.py).
 
 No delete endpoints exist: applications are never hard-deleted.
 """
@@ -10,7 +12,8 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 
 from app.core.config import settings
-from app.core.dependencies import CurrentUser, get_account_repository, require_roles
+from app.core.dependencies import CurrentUser, get_account_repository
+from app.core.permissions import require_application_reviewer, require_application_status_changer
 from app.schemas.admin_applications import (
     INTAKE_CYCLE_PATTERN,
     SEARCH_PATTERN,
@@ -51,8 +54,9 @@ router = APIRouter(
     },
 )
 
-require_reviewer = require_roles("admin", "faculty", "pod_lead")
-require_status_changer = require_roles("admin", "faculty")
+# Admin-only while INITIAL_RELEASE_ADMIN_ONLY is True (server code constant).
+require_reviewer = require_application_reviewer
+require_status_changer = require_application_status_changer
 
 
 # ------------------------------------------------------------------------------

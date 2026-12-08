@@ -4,7 +4,7 @@ Admin Application Management business logic (Phase 7B.3).
 Authorization layers, outermost first:
   1. FastAPI dependencies: verified JWT, live account status `active`, live
      canonical role (require_roles).
-  2. This service: pod scope for faculty / pod_lead (fail closed), Admin-only
+  2. This service: initial-release Admin-only check, then pod scope for faculty / pod_lead (fail closed), Admin-only
      final decisions, Pod Lead recommendation-only.
   3. PostgreSQL functions (proposed migration 002 section 7): re-check the
      actor's live status/role, scope, transition and terminal state under a
@@ -18,6 +18,7 @@ from uuid import UUID
 
 from app.core.application_status import APPLICATION_STATUSES, DECISION_STATUSES, STATUS_CHANGE_ROLES
 from app.core.dependencies import CurrentUser
+from app.core.permissions import is_application_admin_role
 from app.schemas.admin_applications import (
     ApplicationDetail,
     ApplicationListItem,
@@ -106,6 +107,8 @@ def get_application_detail(repo: ApplicationAdminRepository, application_id: UUI
 def record_review(repo: ApplicationAdminRepository, user: CurrentUser, application_id: UUID,
                   body: ApplicationReviewRequest, scope: PodScope, idempotency_key: UUID,
                   request_id: str) -> ReviewResponse:
+    if not is_application_admin_role(user.role):
+        raise ApplicationForbidden()
     if scope.is_empty:
         raise ApplicationForbidden()
     result = repo.record_review(
@@ -125,7 +128,7 @@ def record_review(repo: ApplicationAdminRepository, user: CurrentUser, applicati
 def set_status(repo: ApplicationAdminRepository, user: CurrentUser, application_id: UUID,
                body: ApplicationStatusUpdateRequest, scope: PodScope, idempotency_key: UUID,
                request_id: str) -> StatusUpdateResponse:
-    if user.role not in STATUS_CHANGE_ROLES:
+    if user.role not in STATUS_CHANGE_ROLES or not is_application_admin_role(user.role, STATUS_CHANGE_ROLES):
         raise ApplicationForbidden()
     if body.status in DECISION_STATUSES and user.role != "admin":
         raise ApplicationForbidden()

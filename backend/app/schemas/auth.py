@@ -15,6 +15,15 @@ class PodAssignmentResponse(BaseModel):
     assignment_role: str
 
 
+class AssignedPodResponse(BaseModel):
+    """The caller's institutional pod (Phase 7B.4, private association)."""
+    model_config = ConfigDict(extra="forbid")
+
+    pod_id: UUID
+    pod_badge: Optional[str] = None
+    pod_name: Optional[str] = None
+
+
 class AuthMeResponse(BaseModel):
     """GET /api/v1/auth/me — the caller's own account only.
 
@@ -35,6 +44,7 @@ class AuthMeResponse(BaseModel):
     role: Literal["admin", "faculty", "pod_lead", "scholar", "student"]
     pod_scope: Literal["global", "assigned", "none"]
     pods: List[PodAssignmentResponse]
+    assigned_pod: Optional[AssignedPodResponse] = None
     permissions: List[str]
 
 

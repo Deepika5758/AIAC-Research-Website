@@ -10,6 +10,9 @@ from app.core.config import settings
 from app.routers.applications import router as applications_router
 from app.routers.auth import router as auth_router
 from app.routers.admin_applications import router as admin_applications_router
+from app.routers.admin_provisioning import router as admin_provisioning_router
+from app.routers.admin_users import pods_router as admin_pods_router
+from app.routers.admin_users import router as admin_users_router
 
 # Initialize the FastAPI application
 app = FastAPI(
@@ -64,6 +67,9 @@ def health_check():
 app.include_router(applications_router)
 app.include_router(auth_router)
 app.include_router(admin_applications_router)
+app.include_router(admin_provisioning_router)
+app.include_router(admin_users_router)
+app.include_router(admin_pods_router)
 # ==============================================================================
 # When new modules are added, import and register their routers here:
 #

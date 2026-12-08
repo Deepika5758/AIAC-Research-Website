@@ -99,6 +99,15 @@ class Settings:
     # --------------------------------------------------------------------------
     POD_SCOPE_ASSIGNMENT_ROLES: str = os.getenv("POD_SCOPE_ASSIGNMENT_ROLES", "").strip()
 
+    # --------------------------------------------------------------------------
+    # Account provisioning invitations (Phase 7B.4). The ONLY redirect target
+    # ever sent to Supabase Auth; clients can never supply one. Must be an
+    # https URL (http allowed only for localhost outside production) that is
+    # also listed in Supabase Auth > URL Configuration > Redirect URLs.
+    # Empty => provisioning fails closed (503) before any Auth or DB change.
+    # --------------------------------------------------------------------------
+    SUPABASE_INVITE_REDIRECT_URL: str = os.getenv("SUPABASE_INVITE_REDIRECT_URL", "").strip()
+
     @property
     def is_supabase_configured(self) -> bool:
         """Check whether valid Supabase credentials have been configured."""

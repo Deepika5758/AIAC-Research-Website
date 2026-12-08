@@ -46,6 +46,14 @@ class PodAssignment:
 
 
 @dataclass(frozen=True)
+class AccountPod:
+    """Private institutional pod assignment (account_pod_assignments, 7B.4)."""
+    pod_id: UUID
+    pod_badge: Optional[str] = None
+    pod_name: Optional[str] = None
+
+
+@dataclass(frozen=True)
 class AccountRecord:
     account_id: UUID
     auth_user_id: UUID
@@ -68,6 +76,9 @@ class AccountRepository(Protocol):
 
     def get_pod_assignments(self, person_id: UUID) -> Tuple[PodAssignment, ...]:
         """Return the directory pod assignments for a linked person."""
+
+    def get_account_pod(self, account_id: UUID) -> Optional[AccountPod]:
+        """Return the account's assigned pod (private association), if any."""
 
 
 def _as_uuid(value: object) -> Optional[UUID]:
@@ -160,3 +171,24 @@ class SupabaseAccountRepository:
         except Exception as exc:
             logger.error("Pod assignment lookup failed: %s", type(exc).__name__)
             raise AccountLookupError("Pod assignment lookup failed.") from exc
+
+    def get_account_pod(self, account_id: UUID) -> Optional[AccountPod]:
+        client = self._client()
+        try:
+            rows = (
+                client.table("account_pod_assignments")
+                .select("pod_id, pods(badge, name)")
+                .eq("account_id", str(account_id))
+                .limit(2)
+                .execute()
+            ).data or []
+        except Exception as exc:
+            logger.error("Account pod lookup failed: %s", type(exc).__name__)
+            raise AccountLookupError("Account pod lookup failed.") from exc
+        if len(rows) != 1:
+            if rows:
+                logger.error("Integrity error: multiple pod assignments for one account.")
+                raise AccountLookupError("Account pod integrity violation.")
+            return None
+        pod = rows[0].get("pods") or {}
+        return AccountPod(pod_id=_as_uuid(rows[0]["pod_id"]), pod_badge=pod.get("badge"), pod_name=pod.get("name"))

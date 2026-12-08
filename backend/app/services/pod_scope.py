@@ -83,6 +83,11 @@ def resolve_pod_scope(
     """Resolve the caller's pod scope. Raises AccountLookupError on DB failure."""
     if user.role == "admin":
         return GLOBAL_SCOPE
+    # Initial release: application administration is Admin-only, so scoped
+    # roles resolve to NO scope regardless of configuration.
+    from app.core.permissions import INITIAL_RELEASE_ADMIN_ONLY
+    if INITIAL_RELEASE_ADMIN_ONLY:
+        return NO_SCOPE
     if user.role not in POD_SCOPED_ROLES:
         return NO_SCOPE
     allowed_assignments = mapping.get(user.role)

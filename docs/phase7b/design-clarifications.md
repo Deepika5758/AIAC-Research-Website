@@ -2,7 +2,7 @@
 
 **Status:** These are proposals for review. Nothing here has been executed against `AIAC-Research-Lab-Dev`.
 **Executable proposal:** [`proposed-migrations/002_member2_auth_rbac.sql`](proposed-migrations/002_member2_auth_rbac.sql)
-**Local verification:** 42/42 behavioral checks passed on a disposable in-memory PostgreSQL 19 (PGlite). The harness is `proposed-migrations/verify_002_pglite.mjs`. This was **not** run against Supabase.
+**Local verification:** 149/149 behavioral checks passed (as of 7B.4) on a disposable in-memory PostgreSQL 19 (PGlite). The harness is `proposed-migrations/verify_002_pglite.mjs`. This was **not** run against Supabase.
 
 ---
 
@@ -31,6 +31,8 @@ student_applications.account_id  ->  user_accounts.id  ->  user_accounts.auth_us
 ---
 
 ## B. Application status transitions
+
+> **Phase 7B.4 final initial-release decision:** every application transition, review and decision is **Admin-only**. Faculty and Pod Lead stay distinct roles with no application-admin privileges. The scoped rows below describe the dormant design kept for a future approved release.
 
 ### Statuses
 `submitted`, `under_review`, `shortlisted`, `approved`, `rejected`. **No `archived`.** `docs/rbac-permission-matrix.md` (Decision 7) mentions archival, but it was not approved for this schema. It would need an explicit decision and a separate reopen/archive operation.
@@ -78,7 +80,7 @@ requested -> auth_identity_created -> account_created -> completed
 2. **Claim:** take a lease (`lease_token`, `lease_expires_at`) using a guarded `UPDATE ... WHERE lease_token IS NULL OR lease_expires_at < now()`. A stale worker's completion only matches its own `lease_token`, so it is fenced out.
 3. **Before creating an identity:** look up an existing Auth user by `normalized_email`. If one exists, do **not** create a second one. If it is unlinked and its email matches, move to `needs_reconciliation`, which requires an Admin decision. Duplicates are also blocked by `UNIQUE(user_accounts.email)`, `UNIQUE(auth_user_id)` and the partial unique index on in-flight requests per email.
 4. **Create the identity**, then immediately commit `auth_user_id` and `auth_identity_created_by_us = true` with `status='auth_identity_created'`. If the response is lost, the retry finds the identity by email in step 3 and reconciles instead of creating another.
-5. **One DB transaction:** insert `user_accounts` (`pending`), insert the single `account_roles` row (`student`, or `scholar` if requested; **never admin, faculty or pod_lead**, enforced by CHECK), set `student_applications.account_id`, set request `status='account_created'`, and write audit rows. The deferred trigger guarantees exactly one role row.
+5. **One DB transaction:** insert `user_accounts` (`pending`), insert the single `account_roles` row (the requested non-admin role: `student`, `scholar`, `pod_lead` or `faculty`; **never admin**, enforced by CHECK and in the function; *widened in 7B.4*), set `student_applications.account_id`, set request `status='account_created'`, and write audit rows. The deferred trigger guarantees exactly one role row.
 6. **Invitation:** send it and record `invitation_status`. **An invitation failure does not roll back the account.** It stays `pending`, the request records `invitation_status='failed'`, and a resend can be retried on its own.
 7. **Completed:** set `status='completed'`. Activation (`pending → active`) is a separate, audited Admin action.
 

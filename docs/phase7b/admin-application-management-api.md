@@ -1,5 +1,7 @@
 # Phase 7B.3: Admin Application Management Backend APIs
 
+> **Phase 7B.4 update: initial release is Admin-only.** Every endpoint below now requires an active **admin** (`app/core/permissions.py`, `INITIAL_RELEASE_ADMIN_ONLY = True`, a code constant rather than an env var). Faculty and Pod Lead get 403 `INSUFFICIENT_ROLE` on all four endpoints, whatever `POD_SCOPE_ASSIGNMENT_ROLES` says. The SQL functions re-check `role = 'admin'` under lock. The scoped faculty / pod_lead logic described below is **preserved but dormant**. It is covered only by service-level tests that patch the constant. See `account-provisioning-user-management.md`.
+
 | Item | State |
 |---|---|
 | 4 endpoints, schemas, service, repository, pod-scope resolver | **Implemented** (local code) |

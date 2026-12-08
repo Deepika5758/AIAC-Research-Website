@@ -1,5 +1,5 @@
 """
-API tests for Admin Application Management (Phase 7B.3).
+API tests for Admin Application Management (Phase 7B.3; Admin-only since 7B.4).
 
 MOCKED: synthetic ES256 tokens, in-memory account repository and in-memory
 application store (mirrors the proposed SQL functions). The real SQL
@@ -9,6 +9,7 @@ functions are verified separately on a disposable PostgreSQL (PGlite).
 import logging
 import threading
 import unittest
+import unittest.mock
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -228,75 +229,146 @@ class TestAccessControl(AdminApplicationsTestBase):
 
 
 # ------------------------------------------------------------------------------
-# Pod scope (faculty / pod_lead)
+# Initial release: application administration is Admin-only (7B.4)
 # ------------------------------------------------------------------------------
 
-class TestPodScope(AdminApplicationsTestBase):
+class TestInitialReleaseAdminOnly(AdminApplicationsTestBase):
+    """Faculty / Pod Lead are denied on EVERY endpoint, even with a valid pod
+    scope, a configured mapping and an in-scope application."""
 
-    def test_faculty_lists_only_assigned_pod(self):
-        r = self.client.get(BASE, headers=self.faculty)
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(sorted(self.refs(r)), ["AIAC-001", "AIAC-002", "AIAC-006"])
-        self.assertEqual(r.json()["scope"], "assigned")
-        self.assertEqual(r.json()["summary"]["total"], 3)
-        for name in ("Chitra", "Deepak", "Esha"):
-            self.assertNotIn(name, r.text)
+    def endpoints(self):
+        return TestAccessControl.endpoints(self)
 
-    def test_faculty_cannot_widen_scope_with_pod_filter(self):
-        r = self.client.get(BASE, params={"pod_id": str(POD2)}, headers=self.faculty)
-        self.assertEqual(r.json()["items"], [])
+    def call(self, method, url, body, headers):
+        return TestAccessControl.call(self, method, url, body, headers)
 
-    def test_cross_pod_detail_denied(self):
+    def test_constant_is_code_not_environment(self):
+        from app.core import permissions
+        self.assertIs(permissions.INITIAL_RELEASE_ADMIN_ONLY, True)
+        self.assertNotIn("INITIAL_RELEASE", " ".join(vars(settings.__class__)))
+
+    def test_faculty_and_pod_lead_denied_everywhere(self):
         for headers in (self.faculty, self.pod_lead):
-            self.assertEqual(self.client.get(f"{BASE}/{self.app_id('AIAC-001')}", headers=headers).status_code, 200)
-            r = self.client.get(f"{BASE}/{self.app_id('AIAC-003')}", headers=headers)
-            self.assertEqual(r.status_code, 403)
-            self.assertNotIn("Chitra", r.text)
-            # Applications without a target pod are admin-only.
-            self.assertEqual(self.client.get(f"{BASE}/{self.app_id('AIAC-005')}", headers=headers).status_code, 403)
+            for method, url, body in self.endpoints():
+                r = self.call(method, url, body, headers)
+                self.assertEqual(r.status_code, 403, url)
+                self.assertEqual(r.json()["detail"]["code"], "INSUFFICIENT_ROLE")
+                self.assertNotIn("Ananya", r.text)
+        self.assertEqual(self.by_ref["AIAC-001"]["status"], "submitted")
+        self.assertEqual((self.store.audit, self.store.reviews), ([], []))
 
-    def test_cross_pod_mutations_denied(self):
-        aid = self.app_id("AIAC-003")
-        r = self.client.post(f"{BASE}/{aid}/review", headers=self.faculty,
-                             json={"recommendation": "recommend_approve", "review_notes": "Looks promising"})
-        self.assertEqual(r.status_code, 403)
-        r = self.client.patch(f"{BASE}/{aid}/status", headers=self.faculty, json={"status": "under_review"})
-        self.assertEqual(r.status_code, 403)
-        self.assertEqual(self.by_ref["AIAC-003"]["status"], "submitted")
+    def test_scope_mapping_cannot_reenable_scoped_roles(self):
+        self.mapping = {"faculty": frozenset({"oversight", "researcher"}), "pod_lead": frozenset({"pod_anchor"})}
+        for headers in (self.faculty, self.pod_lead):
+            self.assertEqual(self.client.get(BASE, headers=headers).status_code, 403)
+            self.assertEqual(self.patch("AIAC-006", {"status": "approved"}, headers).status_code, 403)
+
+    def test_admin_still_has_full_access(self):
+        self.assertEqual(self.client.get(BASE, headers=self.admin).json()["scope"], "global")
+        self.assertEqual(self.review("AIAC-001", self.admin).status_code, 200)
+
+    def test_service_layer_denies_non_admin_without_router(self):
+        from app.core.dependencies import CurrentUser
+        from app.core.security import AuthIdentity
+        from app.services import application_admin_service as svc
+        from app.services.application_admin_repository import ApplicationForbidden
+        from app.services.pod_scope import PodScope, resolve_pod_scope
+        account = make_account(uuid4(), roles=("faculty",))
+        self.accounts.accounts[account.auth_user_id] = account
+        user = CurrentUser(AuthIdentity(account.auth_user_id, None, None), account, "faculty")
+        scope = PodScope(is_global=False, pod_ids=frozenset({POD1}))
+        self.assertTrue(resolve_pod_scope(user, self.accounts, MAPPING).is_empty)
+        from app.schemas.admin_applications import ApplicationReviewRequest, ApplicationStatusUpdateRequest
+        with self.assertRaises(ApplicationForbidden):
+            svc.record_review(self.store, user, self.app_id("AIAC-001"), ApplicationReviewRequest(**REVIEW),
+                              scope, uuid4(), "r")
+        with self.assertRaises(ApplicationForbidden):
+            svc.set_status(self.store, user, self.app_id("AIAC-001"),
+                           ApplicationStatusUpdateRequest(status="under_review"), scope, uuid4(), "r")
+        # The store (mirroring the SQL functions) also refuses a non-admin actor directly.
+        with self.assertRaises(ApplicationForbidden):
+            self.store.record_review(actor_account_id=account.account_id, application_id=self.app_id("AIAC-001"),
+                                     recommendation="needs_followup", notes="Direct call", scope=scope,
+                                     idempotency_key=uuid4(), request_id="r")
         self.assertEqual(self.store.audit, [])
 
-    def test_unconfirmed_mapping_fails_closed(self):
-        self.mapping = {}
-        r = self.client.get(BASE, headers=self.faculty)
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["items"], [])
-        self.assertEqual(r.json()["summary"]["total"], 0)
-        self.assertEqual(self.client.get(f"{BASE}/{self.app_id('AIAC-001')}", headers=self.faculty).status_code, 403)
-        r = self.client.post(f"{BASE}/{self.app_id('AIAC-001')}/review", headers=self.pod_lead,
-                             json={"recommendation": "needs_followup", "review_notes": "Need more detail"})
-        self.assertEqual(r.status_code, 403)
 
-    def test_faculty_without_directory_link_has_no_scope(self):
-        headers = self.user("faculty", person_pods=[(POD1, "oversight")], link_person=False)
-        self.assertEqual(self.client.get(BASE, headers=headers).json()["items"], [])
+class TestDormantScopedLogic(AdminApplicationsTestBase):
+    """The Phase 7B.3 scoped logic is preserved for a future approved release.
+    These SERVICE-level tests flip the code constant locally to prove it still
+    fails closed; the API routers stay Admin-only regardless."""
 
-    def test_wrong_assignment_role_gives_no_scope(self):
-        headers = self.user("faculty", person_pods=[(POD1, "researcher")])
-        self.assertEqual(self.client.get(BASE, headers=headers).json()["items"], [])
+    def setUp(self):
+        super().setUp()
+        from app.core import permissions
+        self._patch = unittest.mock.patch.object(permissions, "INITIAL_RELEASE_ADMIN_ONLY", False)
+        self._patch.start()
 
-    def test_scope_lookup_failure_fails_closed(self):
-        self.accounts.pods.clear()
-        original = self.accounts.get_pod_assignments
+    def tearDown(self):
+        self._patch.stop()
+        super().tearDown()
 
-        def boom(person_id):
-            from app.services.account_repository import AccountLookupError
-            raise AccountLookupError("synthetic")
-        self.accounts.get_pod_assignments = boom
-        try:
-            r = self.client.get(BASE, headers=self.faculty)
-        finally:
-            self.accounts.get_pod_assignments = original
-        self.assertEqual(r.status_code, 503)
+    def current(self, role, person_pods=None, link_person=True):
+        from app.core.dependencies import CurrentUser
+        from app.core.security import AuthIdentity
+        person_id = uuid4() if (person_pods is not None and link_person) else None
+        account = make_account(uuid4(), roles=(role,), person_id=person_id)
+        self.accounts.accounts[account.auth_user_id] = account
+        if person_id:
+            self.accounts.pods[person_id] = tuple(PodAssignment(pod_id=p, assignment_role=r) for p, r in person_pods)
+        return CurrentUser(AuthIdentity(account.auth_user_id, None, None), account, role)
+
+    def scope(self, user, mapping=MAPPING):
+        from app.services.pod_scope import resolve_pod_scope
+        return resolve_pod_scope(user, self.accounts, mapping)
+
+    def list_refs(self, user, **q):
+        from app.services import application_admin_service as svc
+        from app.services.application_admin_repository import ApplicationListQuery
+        result = svc.list_applications(self.store, ApplicationListQuery(**q), self.scope(user))
+        return sorted(i.application_ref for i in result.items)
+
+    def test_router_stays_admin_only_even_if_constant_flipped_at_runtime(self):
+        self.assertEqual(self.client.get(BASE, headers=self.faculty).status_code, 403)
+
+    def test_faculty_scope_limited_to_assigned_pod(self):
+        fac = self.current("faculty", [(POD1, "oversight")])
+        self.assertEqual(self.list_refs(fac), ["AIAC-001", "AIAC-002", "AIAC-006"])
+        self.assertEqual(self.list_refs(fac, pod_id=POD2), [])
+
+    def test_cross_pod_and_unassigned_detail_denied(self):
+        from app.services import application_admin_service as svc
+        from app.services.application_admin_repository import ApplicationForbidden
+        fac = self.current("faculty", [(POD1, "oversight")])
+        svc.get_application_detail(self.store, self.app_id("AIAC-001"), self.scope(fac))
+        for ref in ("AIAC-003", "AIAC-005"):
+            with self.assertRaises(ApplicationForbidden):
+                svc.get_application_detail(self.store, self.app_id(ref), self.scope(fac))
+
+    def test_scope_fails_closed(self):
+        self.assertTrue(self.scope(self.current("faculty", [(POD1, "oversight")]), mapping={}).is_empty)
+        self.assertTrue(self.scope(self.current("faculty", [(POD1, "oversight")], link_person=False)).is_empty)
+        self.assertTrue(self.scope(self.current("faculty", [(POD1, "researcher")])).is_empty)
+        self.assertTrue(self.scope(self.current("scholar", [(POD1, "researcher")])).is_empty)
+
+    def test_scoped_review_rules(self):
+        from app.schemas.admin_applications import ApplicationReviewRequest, ApplicationStatusUpdateRequest
+        from app.services import application_admin_service as svc
+        from app.services.application_admin_repository import ApplicationForbidden
+        pl = self.current("pod_lead", [(POD1, "pod_anchor")])
+        r = svc.record_review(self.store, pl, self.app_id("AIAC-001"), ApplicationReviewRequest(**REVIEW),
+                              self.scope(pl), uuid4(), "r")
+        self.assertEqual(r.status, "submitted", "pod lead review is recommendation-only")
+        with self.assertRaises(ApplicationForbidden):
+            svc.set_status(self.store, pl, self.app_id("AIAC-001"),
+                           ApplicationStatusUpdateRequest(status="under_review"), self.scope(pl), uuid4(), "r")
+        fac = self.current("faculty", [(POD1, "oversight")])
+        r = svc.set_status(self.store, fac, self.app_id("AIAC-001"),
+                           ApplicationStatusUpdateRequest(status="under_review"), self.scope(fac), uuid4(), "r")
+        self.assertEqual(r.status, "under_review")
+        with self.assertRaises(ApplicationForbidden):
+            svc.set_status(self.store, fac, self.app_id("AIAC-006"),
+                           ApplicationStatusUpdateRequest(status="approved"), self.scope(fac), uuid4(), "r")
 
 
 # ------------------------------------------------------------------------------
@@ -305,40 +377,23 @@ class TestPodScope(AdminApplicationsTestBase):
 
 class TestReviewsAndDecisions(AdminApplicationsTestBase):
 
-    def test_pod_lead_review_is_recommendation_only(self):
-        r = self.review("AIAC-001", self.pod_lead)
-        self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json()["status"], "submitted")
-        self.assertEqual(self.store.reviews[-1]["reviewer_role"], "pod_lead")
-        self.assertEqual(len(self.store.audit), 1)
-
-    def test_pod_lead_cannot_change_status_or_shortlist(self):
-        for status in ("under_review", "shortlisted", "approved", "rejected"):
-            body = {"status": status}
-            if status == "rejected":
-                body["rejection_reason"] = "Not a good fit now"
-            r = self.patch("AIAC-006" if status != "under_review" else "AIAC-001", body, self.pod_lead)
-            self.assertEqual(r.status_code, 403, status)
-        self.assertEqual(self.store.audit, [])
-
-    def test_faculty_review_advances_to_under_review(self):
-        r = self.review("AIAC-001", self.faculty)
+    def test_admin_review_advances_to_under_review(self):
+        r = self.review("AIAC-001", self.admin)
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["status"], "under_review")
         self.assertEqual(r.json()["previous_status"], "submitted")
         detail = self.client.get(f"{BASE}/{self.app_id('AIAC-001')}", headers=self.admin).json()
         self.assertEqual(detail["reviews"][0]["recommendation"], "recommend_approve")
-        self.assertEqual(detail["review_recommendation"], "recommend_approve")
+        self.assertEqual(detail["reviews"][0]["reviewer_role"], "admin")
 
-    def test_faculty_scoped_shortlist(self):
-        self.assertEqual(self.patch("AIAC-001", {"status": "under_review"}, self.faculty).status_code, 200)
-        r = self.patch("AIAC-001", {"status": "shortlisted", "expected_status": "under_review"}, self.faculty)
+    def test_admin_shortlist(self):
+        self.assertEqual(self.patch("AIAC-001", {"status": "under_review"}, self.admin).status_code, 200)
+        r = self.patch("AIAC-001", {"status": "shortlisted", "expected_status": "under_review"}, self.admin)
         self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json()["status"], "shortlisted")
         self.assertEqual(self.store.audit[-1]["action"], "application_status_changed")
 
     def test_non_admin_final_decisions_denied(self):
-        for headers in (self.faculty, self.pod_lead):
+        for headers in (self.faculty, self.pod_lead, self.user("scholar"), self.user("student")):
             self.assertEqual(self.patch("AIAC-006", {"status": "approved"}, headers).status_code, 403)
             self.assertEqual(self.patch("AIAC-006", {"status": "rejected", "rejection_reason": "Not suitable"},
                                         headers).status_code, 403)
@@ -431,8 +486,8 @@ class TestReliability(AdminApplicationsTestBase):
 
     def test_review_retry_is_idempotent(self):
         key = str(uuid4())
-        self.assertEqual(self.review("AIAC-001", self.faculty, key=key).status_code, 200)
-        r = self.review("AIAC-001", self.faculty, key=key)
+        self.assertEqual(self.review("AIAC-001", self.admin, key=key).status_code, 200)
+        r = self.review("AIAC-001", self.admin, key=key)
         self.assertTrue(r.json()["replayed"])
         self.assertEqual((len(self.store.reviews), len(self.store.audit)), (1, 1))
 

@@ -53,7 +53,8 @@ BEGIN
        OR to_regclass('public.account_roles') IS NOT NULL
        OR to_regclass('public.rbac_audit_logs') IS NOT NULL
        OR to_regclass('public.account_provisioning_requests') IS NOT NULL
-       OR to_regclass('public.application_reviews') IS NOT NULL THEN
+       OR to_regclass('public.application_reviews') IS NOT NULL
+       OR to_regclass('public.account_pod_assignments') IS NOT NULL THEN
         RAISE EXCEPTION '002 prerequisite failed: objects already exist (re-run?)';
     END IF;
     IF EXISTS (
@@ -249,10 +250,12 @@ CREATE TABLE public.rbac_audit_logs (
         'provisioning_account_created', 'provisioning_completed', 'provisioning_failed',
         'provisioning_reconciled', 'provisioning_compensated',
         'invitation_sent', 'invitation_failed',
-        'access_denied_inactive_account'
+        'access_denied_inactive_account',
+        'pod_assigned', 'pod_unassigned'
     )),
     CONSTRAINT chk_rbac_audit_target_type CHECK (target_type IN (
-        'user_account', 'account_role', 'student_application', 'provisioning_request'
+        'user_account', 'account_role', 'student_application', 'provisioning_request',
+        'pod_assignment'
     )),
     CONSTRAINT chk_rbac_audit_actor_pair
         CHECK (actor_account_id IS NOT NULL OR actor_auth_user_id IS NULL),
@@ -448,7 +451,7 @@ CREATE TABLE public.account_provisioning_requests (
     requested_by_account_id     uuid        NOT NULL
                                             REFERENCES public.user_accounts(id) ON DELETE RESTRICT,
     normalized_email            text        NOT NULL,
-    -- Provisioning from an application can never create an admin/faculty/pod_lead.
+    -- Provisioning from an application can never create an admin (7B.4).
     requested_role              text        NOT NULL DEFAULT 'student',
     status                      text        NOT NULL DEFAULT 'requested',
     -- UUID snapshot, no FK: compensation may legitimately delete an orphan
@@ -478,7 +481,7 @@ CREATE TABLE public.account_provisioning_requests (
         CHECK (normalized_email = lower(btrim(normalized_email))
                AND char_length(normalized_email) BETWEEN 3 AND 254),
     CONSTRAINT chk_provisioning_role
-        CHECK (requested_role IN ('student', 'scholar')),
+        CHECK (requested_role IN ('student', 'scholar', 'pod_lead', 'faculty')),
     CONSTRAINT chk_provisioning_status CHECK (status IN (
         'requested', 'auth_identity_created', 'account_created',
         'completed', 'failed', 'needs_reconciliation', 'cancelled'
@@ -627,7 +630,7 @@ CREATE TRIGGER trg_application_reviews_no_truncate
     BEFORE TRUNCATE ON public.application_reviews
     FOR EACH STATEMENT EXECUTE FUNCTION public.rbac_audit_logs_block_mutation();
 
--- 7.2 Record a review / recommendation (admin, faculty, pod_lead)
+-- 7.2 Record a review / recommendation (INITIAL RELEASE: admin only; scoped branches dormant)
 --   * admin / faculty: a review of a 'submitted' application moves it to 'under_review'.
 --   * pod_lead: recommendation only; NEVER changes application status.
 --   * non-admin callers must have the application's target_pod_id inside the
@@ -667,7 +670,9 @@ BEGIN
       JOIN public.account_roles ar ON ar.account_id = ua.id
      WHERE ua.id = p_actor_account_id
        FOR SHARE OF ua;
-    IF NOT FOUND OR v_status <> 'active' OR v_role NOT IN ('admin', 'faculty', 'pod_lead') THEN
+    -- INITIAL RELEASE (7B.4): application administration is Admin-only. The
+    -- scoped branches below are retained for a future, explicitly approved release.
+    IF NOT FOUND OR v_status <> 'active' OR v_role <> 'admin' THEN
         RAISE EXCEPTION USING ERRCODE = 'AC403', MESSAGE = 'FORBIDDEN';
     END IF;
 
@@ -748,7 +753,7 @@ BEGIN
 END;
 $$;
 
--- 7.3 Change application status (workflow moves + Admin-only final decisions)
+-- 7.3 Change application status (INITIAL RELEASE: admin only)
 --   * submitted -> under_review, under_review -> shortlisted : admin, faculty (scoped)
 --   * under_review|shortlisted -> approved|rejected         : admin only
 --   * pod_lead: no status changes (pending Member 1 confirmation)
@@ -794,7 +799,8 @@ BEGIN
       JOIN public.account_roles ar ON ar.account_id = ua.id
      WHERE ua.id = p_actor_account_id
        FOR SHARE OF ua;
-    IF NOT FOUND OR v_status <> 'active' OR v_role NOT IN ('admin', 'faculty') THEN
+    -- INITIAL RELEASE (7B.4): Admin-only (see admin_record_application_review).
+    IF NOT FOUND OR v_status <> 'active' OR v_role <> 'admin' THEN
         RAISE EXCEPTION USING ERRCODE = 'AC403', MESSAGE = 'FORBIDDEN';
     END IF;
     IF v_is_decision AND v_role <> 'admin' THEN
@@ -909,6 +915,680 @@ GRANT EXECUTE ON FUNCTION
     public.admin_set_application_status(uuid, uuid, text, text, text, text, uuid[], uuid, text)
 TO service_role;
 
+-- ============================================================================
+-- 8. Phase 7B.4 ADDITIONS: provisioning steps, user management, pod assignment
+-- ============================================================================
+-- INITIAL RELEASE POLICY: every function below requires an ACTIVE account
+-- whose canonical role is 'admin' (re-checked under lock inside the function),
+-- mirroring the FastAPI dependencies. All errors use the AC4xx contract.
+
+-- 8.1 Shared actor check
+CREATE FUNCTION public.aiac_require_active_admin(p_actor_account_id uuid)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_status text;
+    v_role   text;
+    v_auth   uuid;
+BEGIN
+    SELECT ua.account_status, ar.role, ua.auth_user_id
+      INTO v_status, v_role, v_auth
+      FROM public.user_accounts ua
+      JOIN public.account_roles ar ON ar.account_id = ua.id
+     WHERE ua.id = p_actor_account_id
+       FOR SHARE OF ua;
+    IF NOT FOUND OR v_status <> 'active' OR v_role <> 'admin' THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC403', MESSAGE = 'FORBIDDEN';
+    END IF;
+    RETURN v_auth;
+END;
+$$;
+
+-- 8.2 Private account -> pod association (basic pod assignment)
+-- Smallest privacy-preserving link: institutional account -> existing pod.
+-- It does NOT create or modify public.people / public.person_pods, so no
+-- applicant data is ever published to the public directory. One pod per
+-- member in the initial release (account_id is the primary key).
+CREATE TABLE public.account_pod_assignments (
+    account_id             uuid        PRIMARY KEY
+                                       REFERENCES public.user_accounts(id) ON DELETE CASCADE,
+    -- CASCADE: never blocks Member 1's pod management; history stays in audit.
+    pod_id                 uuid        NOT NULL
+                                       REFERENCES public.pods(id) ON DELETE CASCADE,
+    assigned_by_account_id uuid        NOT NULL
+                                       REFERENCES public.user_accounts(id) ON DELETE RESTRICT,
+    assigned_at            timestamptz NOT NULL DEFAULT now(),
+    created_at             timestamptz NOT NULL DEFAULT now(),
+    updated_at             timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_account_pod_assignments_pod ON public.account_pod_assignments (pod_id);
+
+CREATE TRIGGER trg_account_pod_assignments_set_updated_at
+    BEFORE UPDATE ON public.account_pod_assignments
+    FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- 8.3 Provisioning state helper (no secrets, no tokens)
+CREATE FUNCTION public.aiac_provisioning_state(p_req public.account_provisioning_requests)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT jsonb_build_object(
+        'request_id', p_req.id,
+        'application_id', p_req.application_id,
+        'status', p_req.status,
+        'normalized_email', p_req.normalized_email,
+        'requested_role', p_req.requested_role,
+        'auth_user_id', p_req.auth_user_id,
+        'account_id', p_req.account_id,
+        'invitation_status', p_req.invitation_status,
+        'attempt_count', p_req.attempt_count,
+        'last_error_code', p_req.last_error_code,
+        'lease_token', p_req.lease_token
+    );
+$$;
+
+-- 8.4 Begin / resume provisioning for an APPROVED application and take a lease.
+CREATE FUNCTION public.admin_begin_provisioning(
+    p_actor_account_id uuid,
+    p_application_id   uuid,
+    p_role             text,
+    p_lease_seconds    integer DEFAULT 120
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_auth  uuid;
+    v_app   public.student_applications%ROWTYPE;
+    v_req   public.account_provisioning_requests%ROWTYPE;
+    v_lease integer := LEAST(GREATEST(COALESCE(p_lease_seconds, 120), 30), 600);
+BEGIN
+    v_auth := public.aiac_require_active_admin(p_actor_account_id);
+
+    IF p_role IS NULL OR p_role NOT IN ('student', 'scholar', 'pod_lead', 'faculty') THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'INVALID_PROVISIONING_ROLE';
+    END IF;
+
+    SELECT * INTO v_app FROM public.student_applications
+     WHERE id = p_application_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC404', MESSAGE = 'APPLICATION_NOT_FOUND';
+    END IF;
+    IF v_app.status <> 'approved' THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'APPLICATION_NOT_APPROVED';
+    END IF;
+
+    SELECT * INTO v_req FROM public.account_provisioning_requests
+     WHERE application_id = p_application_id FOR UPDATE;
+
+    IF NOT FOUND THEN
+        IF v_app.account_id IS NOT NULL
+           OR EXISTS (SELECT 1 FROM public.user_accounts
+                       WHERE email = v_app.college_email
+                          OR usn_or_employee_id = v_app.usn) THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'ACCOUNT_ALREADY_EXISTS';
+        END IF;
+        BEGIN
+            INSERT INTO public.account_provisioning_requests
+                (application_id, requested_by_account_id, normalized_email, requested_role)
+            VALUES (p_application_id, p_actor_account_id, v_app.college_email, p_role)
+            RETURNING * INTO v_req;
+        EXCEPTION WHEN unique_violation THEN
+            -- Another in-flight provisioning already targets this email.
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'PROVISIONING_IN_PROGRESS';
+        END;
+        INSERT INTO public.rbac_audit_logs
+            (actor_account_id, actor_auth_user_id, action, target_type, target_id, new_value)
+        VALUES (p_actor_account_id, v_auth, 'provisioning_requested', 'provisioning_request',
+                v_req.id, jsonb_build_object('application_id', p_application_id,
+                                             'requested_role', p_role));
+    ELSIF v_req.requested_role <> p_role THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'PROVISIONING_ROLE_MISMATCH';
+    END IF;
+
+    IF v_req.status IN ('failed', 'needs_reconciliation', 'cancelled') THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'PROVISIONING_REQUIRES_REVIEW';
+    END IF;
+    IF v_req.lease_token IS NOT NULL AND v_req.lease_expires_at > pg_catalog.now() THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'PROVISIONING_IN_PROGRESS';
+    END IF;
+    IF v_req.status <> 'completed' AND v_req.attempt_count >= v_req.max_attempts THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'PROVISIONING_ATTEMPTS_EXHAUSTED';
+    END IF;
+
+    UPDATE public.account_provisioning_requests
+       SET lease_token      = gen_random_uuid(),
+           lease_expires_at = pg_catalog.now() + pg_catalog.make_interval(secs => v_lease),
+           attempt_count    = attempt_count + CASE WHEN status = 'completed' THEN 0 ELSE 1 END
+     WHERE id = v_req.id
+    RETURNING * INTO v_req;
+
+    RETURN public.aiac_provisioning_state(v_req);
+END;
+$$;
+
+-- Lease-fenced lock of a provisioning request (internal helper).
+CREATE FUNCTION public.aiac_lock_provisioning(p_request_id uuid, p_lease_token uuid)
+RETURNS public.account_provisioning_requests
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_req public.account_provisioning_requests%ROWTYPE;
+BEGIN
+    SELECT * INTO v_req FROM public.account_provisioning_requests
+     WHERE id = p_request_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC404', MESSAGE = 'PROVISIONING_NOT_FOUND';
+    END IF;
+    IF p_lease_token IS NULL OR v_req.lease_token IS DISTINCT FROM p_lease_token
+       OR v_req.lease_expires_at < pg_catalog.now() THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'PROVISIONING_LEASE_LOST';
+    END IF;
+    RETURN v_req;
+END;
+$$;
+
+-- 8.5 Record the Supabase Auth identity created (or verified) for a request.
+CREATE FUNCTION public.admin_record_provisioning_identity(
+    p_actor_account_id uuid,
+    p_request_id       uuid,
+    p_lease_token      uuid,
+    p_auth_user_id     uuid,
+    p_reconciled       boolean DEFAULT false
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_auth uuid;
+    v_req  public.account_provisioning_requests%ROWTYPE;
+BEGIN
+    v_auth := public.aiac_require_active_admin(p_actor_account_id);
+    v_req := public.aiac_lock_provisioning(p_request_id, p_lease_token);
+
+    IF v_req.status = 'auth_identity_created' AND v_req.auth_user_id = p_auth_user_id THEN
+        RETURN public.aiac_provisioning_state(v_req);
+    END IF;
+    IF v_req.status <> 'requested' OR p_auth_user_id IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'INVALID_PROVISIONING_STATE';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.user_accounts WHERE auth_user_id = p_auth_user_id) THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'AUTH_IDENTITY_IN_USE';
+    END IF;
+
+    BEGIN
+        UPDATE public.account_provisioning_requests
+           SET status = 'auth_identity_created',
+               auth_user_id = p_auth_user_id,
+               auth_identity_created_by_us = true,
+               last_error_code = NULL
+         WHERE id = v_req.id
+        RETURNING * INTO v_req;
+    EXCEPTION WHEN unique_violation THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'AUTH_IDENTITY_IN_USE';
+    END;
+
+    INSERT INTO public.rbac_audit_logs
+        (actor_account_id, actor_auth_user_id, action, target_type, target_id, new_value)
+    VALUES (p_actor_account_id, v_auth,
+            CASE WHEN p_reconciled THEN 'provisioning_reconciled'
+                 ELSE 'provisioning_auth_identity_created' END,
+            'provisioning_request', v_req.id,
+            jsonb_build_object('auth_user_id', p_auth_user_id));
+
+    RETURN public.aiac_provisioning_state(v_req);
+END;
+$$;
+
+-- 8.6 Create the institutional account (pending) + role + application link, atomically.
+CREATE FUNCTION public.admin_complete_provisioning(
+    p_actor_account_id uuid,
+    p_request_id       uuid,
+    p_lease_token      uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_auth    uuid;
+    v_req     public.account_provisioning_requests%ROWTYPE;
+    v_app     public.student_applications%ROWTYPE;
+    v_account uuid;
+BEGIN
+    v_auth := public.aiac_require_active_admin(p_actor_account_id);
+    v_req := public.aiac_lock_provisioning(p_request_id, p_lease_token);
+
+    IF v_req.status = 'completed' THEN
+        RETURN public.aiac_provisioning_state(v_req);
+    END IF;
+    IF v_req.status <> 'auth_identity_created' THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'INVALID_PROVISIONING_STATE';
+    END IF;
+
+    SELECT * INTO v_app FROM public.student_applications
+     WHERE id = v_req.application_id FOR UPDATE;
+    IF v_app.status <> 'approved' OR v_app.account_id IS NOT NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'APPLICATION_NOT_PROVISIONABLE';
+    END IF;
+
+    BEGIN
+        INSERT INTO public.user_accounts
+            (auth_user_id, full_name, email, usn_or_employee_id, account_category, account_status)
+        VALUES
+            (v_req.auth_user_id, v_app.full_name, v_app.college_email, v_app.usn,
+             v_app.application_category, 'pending')
+        RETURNING id INTO v_account;
+
+        INSERT INTO public.account_roles (account_id, role, assigned_by_account_id, reason)
+        VALUES (v_account, v_req.requested_role, p_actor_account_id, 'Initial role at provisioning');
+    EXCEPTION
+        WHEN unique_violation THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'ACCOUNT_ALREADY_EXISTS';
+        WHEN foreign_key_violation THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'AUTH_IDENTITY_MISSING';
+    END;
+
+    UPDATE public.student_applications SET account_id = v_account WHERE id = v_app.id;
+
+    UPDATE public.account_provisioning_requests
+       SET status = 'completed', account_id = v_account, last_error_code = NULL
+     WHERE id = v_req.id
+    RETURNING * INTO v_req;
+
+    INSERT INTO public.rbac_audit_logs
+        (actor_account_id, actor_auth_user_id, action, target_type, target_id,
+         target_account_id, new_value)
+    VALUES (p_actor_account_id, v_auth, 'account_created', 'user_account', v_account, v_account,
+            jsonb_build_object('role', v_req.requested_role, 'account_status', 'pending',
+                               'application_id', v_app.id, 'provisioning_request_id', v_req.id));
+
+    RETURN public.aiac_provisioning_state(v_req);
+END;
+$$;
+
+-- 8.7 Record step outcomes (invitation result, retryable error, reconciliation,
+--     compensation) and optionally release the lease. Error codes only.
+CREATE FUNCTION public.admin_record_provisioning_outcome(
+    p_actor_account_id uuid,
+    p_request_id       uuid,
+    p_lease_token      uuid,
+    p_outcome          text,
+    p_error_code       text DEFAULT NULL,
+    p_release          boolean DEFAULT true
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_auth   uuid;
+    v_req    public.account_provisioning_requests%ROWTYPE;
+    v_action text;
+BEGIN
+    v_auth := public.aiac_require_active_admin(p_actor_account_id);
+    v_req := public.aiac_lock_provisioning(p_request_id, p_lease_token);
+
+    IF p_error_code IS NOT NULL AND p_error_code !~ '^[A-Z0-9_]{1,64}$' THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'INVALID_ERROR_CODE';
+    END IF;
+
+    IF p_outcome IN ('invitation_sent', 'invitation_failed') THEN
+        IF v_req.status <> 'completed' THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'INVALID_PROVISIONING_STATE';
+        END IF;
+        UPDATE public.account_provisioning_requests
+           SET invitation_status = CASE WHEN p_outcome = 'invitation_sent' THEN 'sent' ELSE 'failed' END,
+               invitation_sent_at = CASE WHEN p_outcome = 'invitation_sent'
+                                         THEN pg_catalog.now() ELSE invitation_sent_at END,
+               invitation_attempt_count = invitation_attempt_count + 1,
+               last_error_code = p_error_code
+         WHERE id = v_req.id RETURNING * INTO v_req;
+        v_action := p_outcome;
+    ELSIF p_outcome = 'retryable_error' THEN
+        UPDATE public.account_provisioning_requests
+           SET last_error_code = COALESCE(p_error_code, 'RETRYABLE_ERROR'),
+               next_attempt_at = pg_catalog.now() + interval '1 minute'
+         WHERE id = v_req.id RETURNING * INTO v_req;
+        v_action := 'provisioning_failed';
+    ELSIF p_outcome = 'needs_reconciliation' THEN
+        IF v_req.status = 'completed' THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'INVALID_PROVISIONING_STATE';
+        END IF;
+        UPDATE public.account_provisioning_requests
+           SET status = 'needs_reconciliation',
+               last_error_code = COALESCE(p_error_code, 'NEEDS_RECONCILIATION')
+         WHERE id = v_req.id RETURNING * INTO v_req;
+        v_action := 'provisioning_failed';
+    ELSIF p_outcome = 'compensated' THEN
+        IF v_req.status <> 'auth_identity_created' OR NOT v_req.auth_identity_created_by_us
+           OR EXISTS (SELECT 1 FROM public.user_accounts WHERE auth_user_id = v_req.auth_user_id) THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'COMPENSATION_NOT_ALLOWED';
+        END IF;
+        UPDATE public.account_provisioning_requests
+           SET status = 'failed', last_error_code = COALESCE(p_error_code, 'COMPENSATED')
+         WHERE id = v_req.id RETURNING * INTO v_req;
+        v_action := 'provisioning_compensated';
+    ELSIF p_outcome = 'release' THEN
+        v_action := NULL;
+    ELSE
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'INVALID_OUTCOME';
+    END IF;
+
+    IF p_release THEN
+        UPDATE public.account_provisioning_requests
+           SET lease_token = NULL, lease_expires_at = NULL
+         WHERE id = v_req.id RETURNING * INTO v_req;
+    END IF;
+
+    IF v_action IS NOT NULL THEN
+        INSERT INTO public.rbac_audit_logs
+            (actor_account_id, actor_auth_user_id, action, target_type, target_id,
+             target_account_id, new_value)
+        VALUES (p_actor_account_id, v_auth, v_action, 'provisioning_request', v_req.id,
+                v_req.account_id,
+                jsonb_build_object('status', v_req.status,
+                                   'invitation_status', v_req.invitation_status,
+                                   'error_code', p_error_code));
+    END IF;
+
+    RETURN public.aiac_provisioning_state(v_req);
+END;
+$$;
+
+-- 8.8 Assign / change an institutional role (never 'admin' via this path).
+CREATE FUNCTION public.admin_set_account_role(
+    p_actor_account_id uuid,
+    p_account_id       uuid,
+    p_role             text,
+    p_reason           text,
+    p_idempotency_key  uuid,
+    p_request_id       text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_auth     uuid;
+    v_account  public.user_accounts%ROWTYPE;
+    v_old_role text;
+    v_existing public.rbac_audit_logs%ROWTYPE;
+    v_result   jsonb;
+BEGIN
+    v_auth := public.aiac_require_active_admin(p_actor_account_id);
+    IF p_idempotency_key IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'IDEMPOTENCY_KEY_REQUIRED';
+    END IF;
+    IF p_role = 'admin' THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC403', MESSAGE = 'ADMIN_ASSIGNMENT_NOT_PERMITTED';
+    END IF;
+    IF p_role IS NULL OR p_role NOT IN ('faculty', 'pod_lead', 'scholar', 'student') THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'INVALID_ROLE';
+    END IF;
+    IF p_reason IS NOT NULL AND char_length(p_reason) > 300 THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'INVALID_REASON';
+    END IF;
+
+    -- Serialise every change that can affect the set of active admins.
+    PERFORM pg_catalog.pg_advisory_xact_lock(7243001);
+
+    SELECT * INTO v_account FROM public.user_accounts WHERE id = p_account_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC404', MESSAGE = 'ACCOUNT_NOT_FOUND';
+    END IF;
+    SELECT role INTO v_old_role FROM public.account_roles WHERE account_id = p_account_id FOR UPDATE;
+
+    SELECT * INTO v_existing FROM public.rbac_audit_logs WHERE idempotency_key = p_idempotency_key;
+    IF FOUND THEN
+        IF v_existing.action <> 'role_changed' OR v_existing.target_id <> p_account_id
+           OR v_existing.actor_account_id IS DISTINCT FROM p_actor_account_id
+           OR (v_existing.new_value ->> 'role') IS DISTINCT FROM p_role THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'IDEMPOTENCY_KEY_REUSED';
+        END IF;
+        RETURN v_existing.new_value || jsonb_build_object('replayed', true);
+    END IF;
+
+    IF p_account_id = p_actor_account_id THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'SELF_MODIFICATION_NOT_ALLOWED';
+    END IF;
+    IF v_old_role = p_role THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'ROLE_UNCHANGED';
+    END IF;
+    IF v_old_role = 'admin' AND v_account.account_status = 'active' AND NOT EXISTS (
+        SELECT 1 FROM public.user_accounts ua JOIN public.account_roles ar ON ar.account_id = ua.id
+         WHERE ar.role = 'admin' AND ua.account_status = 'active' AND ua.id <> p_account_id) THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'LAST_ACTIVE_ADMIN';
+    END IF;
+
+    UPDATE public.account_roles
+       SET role = p_role, assigned_by_account_id = p_actor_account_id,
+           assigned_at = pg_catalog.now(), reason = p_reason
+     WHERE account_id = p_account_id;
+    UPDATE public.user_accounts SET state_version = state_version + 1 WHERE id = p_account_id;
+
+    v_result := jsonb_build_object('user_id', p_account_id, 'role', p_role,
+                                   'previous_role', v_old_role, 'replayed', false);
+    INSERT INTO public.rbac_audit_logs
+        (actor_account_id, actor_auth_user_id, action, target_type, target_id, target_account_id,
+         old_value, new_value, reason, request_id, idempotency_key)
+    VALUES (p_actor_account_id, v_auth, 'role_changed', 'user_account', p_account_id, p_account_id,
+            jsonb_build_object('role', v_old_role), v_result, p_reason, p_request_id, p_idempotency_key);
+    RETURN v_result;
+END;
+$$;
+
+-- 8.9 Account status lifecycle (activate / suspend / deactivate / reactivate).
+CREATE FUNCTION public.admin_set_account_status(
+    p_actor_account_id uuid,
+    p_account_id       uuid,
+    p_status           text,
+    p_reason           text,
+    p_idempotency_key  uuid,
+    p_request_id       text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_auth     uuid;
+    v_account  public.user_accounts%ROWTYPE;
+    v_role     text;
+    v_existing public.rbac_audit_logs%ROWTYPE;
+    v_result   jsonb;
+BEGIN
+    v_auth := public.aiac_require_active_admin(p_actor_account_id);
+    IF p_idempotency_key IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'IDEMPOTENCY_KEY_REQUIRED';
+    END IF;
+    IF p_status IS NULL OR p_status NOT IN ('active', 'suspended', 'inactive') THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'INVALID_ACCOUNT_STATUS';
+    END IF;
+    IF p_status IN ('suspended', 'inactive')
+       AND (p_reason IS NULL OR char_length(btrim(p_reason)) NOT BETWEEN 5 AND 300) THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'REASON_REQUIRED';
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(7243001);
+
+    SELECT * INTO v_account FROM public.user_accounts WHERE id = p_account_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC404', MESSAGE = 'ACCOUNT_NOT_FOUND';
+    END IF;
+    SELECT role INTO v_role FROM public.account_roles WHERE account_id = p_account_id;
+
+    SELECT * INTO v_existing FROM public.rbac_audit_logs WHERE idempotency_key = p_idempotency_key;
+    IF FOUND THEN
+        IF v_existing.action <> 'account_status_changed' OR v_existing.target_id <> p_account_id
+           OR v_existing.actor_account_id IS DISTINCT FROM p_actor_account_id
+           OR (v_existing.new_value ->> 'account_status') IS DISTINCT FROM p_status THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'IDEMPOTENCY_KEY_REUSED';
+        END IF;
+        RETURN v_existing.new_value || jsonb_build_object('replayed', true);
+    END IF;
+
+    IF p_account_id = p_actor_account_id THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'SELF_MODIFICATION_NOT_ALLOWED';
+    END IF;
+    IF NOT ((v_account.account_status, p_status) IN (
+            ('pending', 'active'), ('pending', 'inactive'),
+            ('active', 'suspended'), ('active', 'inactive'),
+            ('suspended', 'active'), ('suspended', 'inactive'),
+            ('inactive', 'active'))) THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'INVALID_STATUS_TRANSITION';
+    END IF;
+    IF v_role = 'admin' AND v_account.account_status = 'active' AND p_status <> 'active'
+       AND NOT EXISTS (
+        SELECT 1 FROM public.user_accounts ua JOIN public.account_roles ar ON ar.account_id = ua.id
+         WHERE ar.role = 'admin' AND ua.account_status = 'active' AND ua.id <> p_account_id) THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'LAST_ACTIVE_ADMIN';
+    END IF;
+
+    UPDATE public.user_accounts
+       SET account_status = p_status,
+           state_version = state_version + 1,
+           activated_by_account_id = CASE WHEN v_account.account_status = 'pending' AND p_status = 'active'
+                                          THEN p_actor_account_id ELSE activated_by_account_id END,
+           activated_at = CASE WHEN v_account.account_status = 'pending' AND p_status = 'active'
+                               THEN pg_catalog.now() ELSE activated_at END
+     WHERE id = p_account_id;
+
+    v_result := jsonb_build_object('user_id', p_account_id, 'account_status', p_status,
+                                   'previous_status', v_account.account_status, 'replayed', false);
+    INSERT INTO public.rbac_audit_logs
+        (actor_account_id, actor_auth_user_id, action, target_type, target_id, target_account_id,
+         old_value, new_value, reason, request_id, idempotency_key)
+    VALUES (p_actor_account_id, v_auth, 'account_status_changed', 'user_account', p_account_id,
+            p_account_id, jsonb_build_object('account_status', v_account.account_status), v_result,
+            NULLIF(btrim(p_reason), ''), p_request_id, p_idempotency_key);
+    RETURN v_result;
+END;
+$$;
+
+-- 8.10 Assign, change (p_pod_id = new pod) or remove (p_pod_id = NULL) a member's pod.
+CREATE FUNCTION public.admin_set_account_pod(
+    p_actor_account_id uuid,
+    p_account_id       uuid,
+    p_pod_id           uuid,
+    p_idempotency_key  uuid,
+    p_request_id       text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_auth     uuid;
+    v_old_pod  uuid;
+    v_existing public.rbac_audit_logs%ROWTYPE;
+    v_result   jsonb;
+BEGIN
+    v_auth := public.aiac_require_active_admin(p_actor_account_id);
+    IF p_idempotency_key IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'IDEMPOTENCY_KEY_REQUIRED';
+    END IF;
+
+    PERFORM 1 FROM public.user_accounts WHERE id = p_account_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC404', MESSAGE = 'ACCOUNT_NOT_FOUND';
+    END IF;
+    IF p_pod_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.pods WHERE id = p_pod_id) THEN
+        RAISE EXCEPTION USING ERRCODE = 'AC422', MESSAGE = 'INVALID_POD';
+    END IF;
+
+    SELECT * INTO v_existing FROM public.rbac_audit_logs WHERE idempotency_key = p_idempotency_key;
+    IF FOUND THEN
+        IF v_existing.action NOT IN ('pod_assigned', 'pod_unassigned')
+           OR v_existing.target_id <> p_account_id
+           OR v_existing.actor_account_id IS DISTINCT FROM p_actor_account_id
+           OR (v_existing.new_value ->> 'pod_id') IS DISTINCT FROM p_pod_id::text THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'IDEMPOTENCY_KEY_REUSED';
+        END IF;
+        RETURN v_existing.new_value || jsonb_build_object('replayed', true);
+    END IF;
+
+    SELECT pod_id INTO v_old_pod FROM public.account_pod_assignments
+     WHERE account_id = p_account_id FOR UPDATE;
+
+    IF p_pod_id IS NULL THEN
+        IF v_old_pod IS NULL THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'NO_POD_ASSIGNMENT';
+        END IF;
+        DELETE FROM public.account_pod_assignments WHERE account_id = p_account_id;
+    ELSE
+        IF v_old_pod = p_pod_id THEN
+            RAISE EXCEPTION USING ERRCODE = 'AC409', MESSAGE = 'POD_ALREADY_ASSIGNED';
+        END IF;
+        INSERT INTO public.account_pod_assignments (account_id, pod_id, assigned_by_account_id)
+        VALUES (p_account_id, p_pod_id, p_actor_account_id)
+        ON CONFLICT (account_id) DO UPDATE
+           SET pod_id = EXCLUDED.pod_id,
+               assigned_by_account_id = EXCLUDED.assigned_by_account_id,
+               assigned_at = pg_catalog.now();
+    END IF;
+
+    v_result := jsonb_build_object('user_id', p_account_id, 'pod_id', p_pod_id,
+                                   'previous_pod_id', v_old_pod, 'replayed', false);
+    INSERT INTO public.rbac_audit_logs
+        (actor_account_id, actor_auth_user_id, action, target_type, target_id, target_account_id,
+         old_value, new_value, request_id, idempotency_key)
+    VALUES (p_actor_account_id, v_auth,
+            CASE WHEN p_pod_id IS NULL THEN 'pod_unassigned' ELSE 'pod_assigned' END,
+            'pod_assignment', p_account_id, p_account_id,
+            jsonb_build_object('pod_id', v_old_pod), v_result, p_request_id, p_idempotency_key);
+    RETURN v_result;
+END;
+$$;
+
+-- 8.11 [APPROVAL REQUIRED: ACCESS CONTROL]  7B.4 objects ONLY
+ALTER TABLE public.account_pod_assignments ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.account_pod_assignments FROM PUBLIC, anon, authenticated, service_role;
+-- DELETE is needed only to remove a pod assignment (never an account).
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.account_pod_assignments TO service_role;
+
+REVOKE EXECUTE ON FUNCTION
+    public.aiac_require_active_admin(uuid),
+    public.aiac_provisioning_state(public.account_provisioning_requests),
+    public.aiac_lock_provisioning(uuid, uuid),
+    public.admin_begin_provisioning(uuid, uuid, text, integer),
+    public.admin_record_provisioning_identity(uuid, uuid, uuid, uuid, boolean),
+    public.admin_complete_provisioning(uuid, uuid, uuid),
+    public.admin_record_provisioning_outcome(uuid, uuid, uuid, text, text, boolean),
+    public.admin_set_account_role(uuid, uuid, text, text, uuid, text),
+    public.admin_set_account_status(uuid, uuid, text, text, uuid, text),
+    public.admin_set_account_pod(uuid, uuid, uuid, uuid, text)
+FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION
+    public.aiac_require_active_admin(uuid),
+    public.aiac_provisioning_state(public.account_provisioning_requests),
+    public.aiac_lock_provisioning(uuid, uuid),
+    public.admin_begin_provisioning(uuid, uuid, text, integer),
+    public.admin_record_provisioning_identity(uuid, uuid, uuid, uuid, boolean),
+    public.admin_complete_provisioning(uuid, uuid, uuid),
+    public.admin_record_provisioning_outcome(uuid, uuid, uuid, text, text, boolean),
+    public.admin_set_account_role(uuid, uuid, text, text, uuid, text),
+    public.admin_set_account_status(uuid, uuid, text, text, uuid, text),
+    public.admin_set_account_pod(uuid, uuid, uuid, uuid, text)
+TO service_role;
+
 COMMIT;
 
 -- ============================================================================
@@ -918,6 +1598,18 @@ COMMIT;
 -- destroys security audit history and decision records: prefer a forward fix.
 --
 -- BEGIN;
+--   -- 7B.4 objects:
+--   DROP FUNCTION IF EXISTS public.admin_set_account_pod(uuid, uuid, uuid, uuid, text);
+--   DROP FUNCTION IF EXISTS public.admin_set_account_status(uuid, uuid, text, text, uuid, text);
+--   DROP FUNCTION IF EXISTS public.admin_set_account_role(uuid, uuid, text, text, uuid, text);
+--   DROP FUNCTION IF EXISTS public.admin_record_provisioning_outcome(uuid, uuid, uuid, text, text, boolean);
+--   DROP FUNCTION IF EXISTS public.admin_complete_provisioning(uuid, uuid, uuid);
+--   DROP FUNCTION IF EXISTS public.admin_record_provisioning_identity(uuid, uuid, uuid, uuid, boolean);
+--   DROP FUNCTION IF EXISTS public.admin_begin_provisioning(uuid, uuid, text, integer);
+--   DROP FUNCTION IF EXISTS public.aiac_lock_provisioning(uuid, uuid);
+--   DROP FUNCTION IF EXISTS public.aiac_provisioning_state(public.account_provisioning_requests);
+--   DROP FUNCTION IF EXISTS public.aiac_require_active_admin(uuid);
+--   DROP TABLE IF EXISTS public.account_pod_assignments;
 --   DROP FUNCTION IF EXISTS public.admin_set_application_status(uuid, uuid, text, text, text, text, uuid[], uuid, text);
 --   DROP FUNCTION IF EXISTS public.admin_record_application_review(uuid, uuid, text, text, uuid[], uuid, text);
 --   DROP TABLE IF EXISTS public.application_reviews;

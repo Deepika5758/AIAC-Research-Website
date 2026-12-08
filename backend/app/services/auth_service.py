@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Dict, Tuple
 
 from app.core.dependencies import CurrentUser
-from app.schemas.auth import AuthMeResponse, PodAssignmentResponse
+from app.schemas.auth import AssignedPodResponse, AuthMeResponse, PodAssignmentResponse
 from app.services.account_repository import AccountRepository
 
 _OWN_PROFILE = ("view_own_profile", "edit_own_profile")
@@ -79,6 +79,14 @@ def build_me_response(user: CurrentUser, repository: AccountRepository) -> AuthM
             for p in repository.get_pod_assignments(account.person_id)
         ]
 
+    # Institutional pod assignment (Phase 7B.4): shown to every ACTIVE role.
+    # Role and status above still come only from PostgreSQL.
+    assigned_pod = None
+    if is_active:
+        pod = repository.get_account_pod(account.account_id)
+        if pod is not None:
+            assigned_pod = AssignedPodResponse(pod_id=pod.pod_id, pod_badge=pod.pod_badge, pod_name=pod.pod_name)
+
     return AuthMeResponse(
         user_id=account.account_id,
         person_id=account.person_id,
@@ -91,5 +99,6 @@ def build_me_response(user: CurrentUser, repository: AccountRepository) -> AuthM
         role=user.role,
         pod_scope=POD_SCOPE[user.role] if is_active else "none",
         pods=pods,
+        assigned_pod=assigned_pod,
         permissions=list(ROLE_PERMISSIONS[user.role] if is_active else PENDING_PERMISSIONS),
     )
