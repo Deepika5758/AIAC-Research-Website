@@ -124,6 +124,31 @@ class Settings:
 
         return True
 
+    def config_problems(self) -> List[str]:
+        """Return human-readable configuration problems. NEVER includes values,
+        only variable names, so the result is safe to log."""
+        problems: List[str] = []
+        if not ENV_PATH.is_file():
+            problems.append(f"{ENV_PATH} not found (copy .env.example to .env and fill it in)")
+        if not self.is_supabase_configured:
+            problems.append("SUPABASE_URL / SUPABASE_KEY empty or placeholder")
+        for name in ("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_JWT_ALGORITHMS", "SUPABASE_JWT_ISSUER"):
+            if not getattr(self, name):
+                problems.append(f"{name} is empty")
+        if self.SUPABASE_JWT_ALGORITHMS and not self.SUPABASE_JWT_ALGORITHMS.upper().startswith("HS") \
+                and not self.SUPABASE_JWKS_URL:
+            problems.append("SUPABASE_JWKS_URL is empty (required for asymmetric algorithms)")
+        example = BACKEND_DIR / ".env.example"
+        if example.is_file():
+            text = example.read_text(encoding="utf-8", errors="ignore")
+            if any(marker in text for marker in ("eyJ", "sb_secret_", "sb_publishable_")):
+                problems.append(
+                    ".env.example appears to contain REAL keys: move them to .env "
+                    "(git-ignored) and restore the template with "
+                    "'git checkout -- backend/.env.example'"
+                )
+        return problems
+
 
 # Instantiate settings
 settings = Settings()

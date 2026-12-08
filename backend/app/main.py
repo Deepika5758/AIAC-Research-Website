@@ -3,6 +3,7 @@ AIAC Research Lab Website - Main FastAPI Application.
 Entry point for the backend service.
 """
 
+import logging
 from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +14,12 @@ from app.routers.admin_applications import router as admin_applications_router
 from app.routers.admin_provisioning import router as admin_provisioning_router
 from app.routers.admin_users import pods_router as admin_pods_router
 from app.routers.admin_users import router as admin_users_router
+
+# Report configuration problems at startup (variable names only, never values)
+# so a missing or misplaced .env is visible immediately instead of surfacing
+# later as 503 AUTH_UNAVAILABLE.
+for _problem in settings.config_problems():
+    logging.getLogger("uvicorn.error").warning("CONFIG: %s", _problem)
 
 # Initialize the FastAPI application
 app = FastAPI(
