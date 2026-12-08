@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Application Management — AIAC Admin Portal</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Geist & Geist Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Core Stylesheets -->
+  <link rel="stylesheet" href="../assets/css/site.css">
+  <link rel="stylesheet" href="../assets/css/admin.css">
+
+  <!-- Zero-FOUC Theme Initializer -->
+  <script src="../assets/js/theme.js"></script>
+</head>
+<body class="bg-[#f8fafc] text-[#334155] dark:bg-[#060913] dark:text-[#94a3b8] antialiased selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-black">
+  <a href="#admin-main-content" class="admin-skip-link">Skip to application management content</a>
+
+  <div class="admin-shell">
+    <!-- Mobile Sidebar Backdrop Overlay -->
+    <div id="admin-sidebar-backdrop" class="admin-sidebar-mobile-backdrop"></div>
+
+    <!-- ======================================================================
+         1. SIDEBAR NAVIGATION
+         ====================================================================== -->
+    <aside id="admin-sidebar" class="admin-sidebar">
+      <!-- Sidebar Header & Branding -->
+      <div class="admin-sidebar-header">
+        <a href="index.html" class="admin-sidebar-brand" title="AIAC Administration Portal">
+          <span class="admin-sidebar-logo-icon">▲</span>
+          <div class="admin-sidebar-brand-text flex flex-col min-w-0">
+            <span class="text-xs font-semibold tracking-tight text-[#091124] dark:text-white">
+              AIAC <span class="text-blue-600 dark:text-blue-400 font-mono text-[11px]">/ ADMIN</span>
+            </span>
+            <span class="text-[9px] text-[#64748b] dark:text-[#94a3b8] font-mono tracking-tight font-normal">
+              RESEARCH OPERATIONS
+            </span>
+          </div>
+        </a>
+        <!-- Mobile Sidebar Close Button -->
+        <button id="mobile-sidebar-close-btn" class="md:hidden admin-btn-icon" aria-label="Close sidebar">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Sidebar Navigation Groups -->
+      <nav class="admin-sidebar-nav" aria-label="Admin Sidebar Navigation">
+        <!-- Group 1: Main Menu -->
+        <div class="admin-nav-group">
+          <div class="admin-nav-heading">MAIN</div>
+          <a href="index.html" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+            </svg>
+            <span class="admin-nav-text">Dashboard</span>
+          </a>
+          <a href="users.html" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+            </svg>
+            <span class="admin-nav-text">User Management</span>
+          </a>
+          <a href="applications.html" class="admin-nav-item active" aria-current="page">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span class="admin-nav-text">Applications</span>
+          </a>
+        </div>
+
+        <!-- Group 2: Research Management -->
+        <div class="admin-nav-group">
+          <div class="admin-nav-heading">RESEARCH MANAGEMENT</div>
+          <a href="pods.html" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+            </svg>
+            <span class="admin-nav-text">Research Pods</span>
+          </a>
+          <a href="projects.html" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+            </svg>
+            <span class="admin-nav-text">Projects</span>
+          </a>
+          <a href="outputs.html" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+            <span class="admin-nav-text">Outputs</span>
+          </a>
+          <a href="people.html" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+            </svg>
+            <span class="admin-nav-text">People</span>
+          </a>
+        </div>
+
+        <!-- Group 3: System -->
+        <div class="admin-nav-group">
+          <div class="admin-nav-heading">SYSTEM</div>
+          <a href="#settings" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <span class="admin-nav-text">Settings</span>
+          </a>
+          <a href="../index.html" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
+            <span class="admin-nav-text">Public Website</span>
+          </a>
+          <a href="#logout" class="admin-nav-item text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+            <span class="admin-nav-text">Logout</span>
+          </a>
+        </div>
+      </nav>
+
+      <!-- Sidebar Footer User Pill -->
+      <div class="admin-sidebar-footer">
+        <div class="admin-user-pill">
+          <div class="admin-user-avatar">AD</div>
+          <div class="admin-user-meta">
+            <span class="admin-user-name">Admin User</span>
+            <span class="admin-user-role-label">System Administrator</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ======================================================================
+         2. MAIN APPLICATION WRAPPER & TOPBAR
+         ====================================================================== -->
+    <div class="admin-main-wrap">
+      <!-- Top Navigation Bar -->
+      <header class="admin-topbar">
+        <div class="admin-topbar-left">
+          <!-- Desktop Sidebar Collapse Toggle Button -->
+          <button id="sidebar-toggle-btn" class="admin-sidebar-toggle-btn hidden md:inline-flex" aria-label="Toggle sidebar collapse" title="Toggle sidebar" aria-expanded="true">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7" />
+            </svg>
+          </button>
+
+          <!-- Mobile Sidebar Toggle Button -->
+          <button id="mobile-sidebar-toggle-btn" class="admin-sidebar-toggle-btn md:hidden" aria-label="Open mobile navigation menu" title="Open Menu">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+
+          <!-- Breadcrumb Trail -->
+          <nav class="admin-breadcrumb" aria-label="Breadcrumb">
+            <a href="index.html" class="hover:underline">Admin</a>
+            <span class="admin-breadcrumb-separator">/</span>
+            <span class="admin-breadcrumb-active">Applications</span>
+          </nav>
+        </div>
+
+        <div class="admin-topbar-right">
+          <!-- Mock Data Mode Indicator Badge -->
+          <div class="admin-mock-indicator" title="Demo Mode: fictional demonstration records only; no live Supabase data">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+            <span>DEMO MODE // NO LIVE DB</span>
+          </div>
+
+          <!-- Notification Trigger Button -->
+          <button id="notification-btn" class="admin-btn-icon relative" aria-label="View notifications" title="Notifications">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+            <span class="absolute top-1 right-1 w-2 h-2 rounded-full bg-blue-600"></span>
+          </button>
+
+          <!-- Theme Toggle Button -->
+          <button id="theme-toggle" data-theme-toggle class="admin-btn-icon" aria-label="Toggle theme" title="Toggle theme">
+            <svg class="theme-icon-dark w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+            </svg>
+            <svg class="theme-icon-light hidden w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 9h1m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+            </svg>
+          </button>
+
+          <!-- Admin Profile Dropdown Container -->
+          <div class="relative">
+            <button id="admin-profile-btn" class="inline-flex items-center gap-2 p-1 rounded-full border border-transparent hover:border-[#cbd5e1] dark:hover:border-[#334155] transition focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="Open profile menu" aria-expanded="false" aria-haspopup="true">
+              <div class="w-7 h-7 rounded-full bg-blue-600 text-white font-mono text-xs font-bold flex items-center justify-center">
+                AD
+              </div>
+              <svg class="w-3.5 h-3.5 text-[#64748b] dark:text-[#94a3b8]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            <!-- Dropdown Menu Box -->
+            <div id="admin-profile-dropdown" class="admin-dropdown-menu">
+              <div class="px-3 py-2 border-b border-[#e2e8f0] dark:border-[#1e293b]">
+                <div class="text-xs font-semibold text-[#091124] dark:text-white">Admin User</div>
+                <div class="text-[10px] font-mono text-[#64748b] dark:text-[#94a3b8]">admin@bmsit.in</div>
+              </div>
+              <div class="py-1">
+                <a href="#profile" class="admin-dropdown-item">
+                  <svg class="w-3.5 h-3.5 text-[#64748b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                  </svg>
+                  <span>My Profile</span>
+                </a>
+                <a href="#settings" class="admin-dropdown-item">
+                  <svg class="w-3.5 h-3.5 text-[#64748b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  <span>Preferences</span>
+                </a>
+                <a href="../index.html" class="admin-dropdown-item">
+                  <svg class="w-3.5 h-3.5 text-[#64748b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                  <span>Public Site</span>
+                </a>
+              </div>
+              <div class="admin-dropdown-divider"></div>
+              <div class="py-1">
+                <a href="#logout" class="admin-dropdown-item text-red-600 dark:text-red-400">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                  </svg>
+                  <span>Sign Out</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- ======================================================================
+           3. MAIN CONTENT: APPLICATION MANAGEMENT
+           ====================================================================== -->
+      <main id="admin-main-content" class="admin-content space-y-6" tabindex="-1">
+        <!-- A. Page Header -->
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <div class="text-[11px] font-mono text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-1 flex items-center gap-2">
+              <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+              <span>INTAKE REVIEW &amp; GOVERNANCE // CYCLE 2026.1</span>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#091124] dark:text-white">
+              APPLICATION MANAGEMENT
+            </h1>
+            <p class="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1 leading-relaxed">
+              Review institutional applications, track evaluation recommendations, and inspect separate account provisioning status.
+            </p>
+          </div>
+
+          <!-- UI Role Preview Selector (Display Only; Not Real Authorization) -->
+          <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-lg bg-white dark:bg-[#0c1222] border border-[#e2e8f0] dark:border-[#1e293b]">
+            <label for="role-perspective-select" class="text-[11px] font-mono text-[#64748b] dark:text-[#94a3b8] whitespace-nowrap">
+              UI Preview Scope:
+            </label>
+            <select id="role-perspective-select" class="admin-select text-xs py-1 w-48" aria-label="Preview reviewer role permissions">
+              <option value="admin">Admin (Global + Final Decision)</option>
+              <option value="faculty">Faculty (Pod 01 Scoped Review)</option>
+              <option value="pod_lead">Pod Lead (Pod 01 Technical Review)</option>
+            </select>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[#475569] dark:text-[#cbd5e1]">
+              Preview Only
+            </span>
+          </div>
+        </div>
+
+        <!-- Prominent Demo Mode Notice -->
+        <div id="applications-demo-notice" class="p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed space-y-1" role="note">
+          <div>
+            <span class="font-bold font-mono uppercase">Demo Mode Active — No Real Applications Retrieved From Supabase:</span>
+            Every applicant profile, evaluation note, and status shown below is fictional demonstration data loaded strictly from in-memory fixtures.
+          </div>
+          <div>
+            <strong>Governance Rule:</strong> Application Status (<span class="font-mono">Submitted / Under Review / Shortlisted / Approved / Rejected</span>) is strictly separate from Account Status (<span class="font-mono">Not provisioned / Active / Suspended / Inactive</span>). Shortlisting never creates an account, Admin approval does not automatically provision an account, and all backend mutations remain disabled until Member 1 connects FastAPI and Supabase.
+          </div>
+        </div>
+
+        <!-- B. Application Overview Cards -->
+        <section aria-labelledby="applications-overview-heading">
+          <h2 id="applications-overview-heading" class="sr-only">Application Overview Counts</h2>
+          <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
+            <div class="admin-stat-card">
+              <div class="admin-stat-header">
+                <span class="admin-stat-label">TOTAL</span>
+                <span class="admin-demo-label">Demo</span>
+              </div>
+              <div id="stat-total-apps" class="admin-stat-value">--</div>
+              <div class="admin-stat-footer">
+                <span>All fictional intake</span>
+              </div>
+            </div>
+
+            <div class="admin-stat-card">
+              <div class="admin-stat-header">
+                <span class="admin-stat-label">SUBMITTED</span>
+                <span class="admin-demo-label">Demo</span>
+              </div>
+              <div id="stat-submitted-apps" class="admin-stat-value text-blue-600 dark:text-blue-400">--</div>
+              <div class="admin-stat-footer">
+                <span>New intake queue</span>
+              </div>
+            </div>
+
+            <div class="admin-stat-card">
+              <div class="admin-stat-header">
+                <span class="admin-stat-label">UNDER REVIEW</span>
+                <span class="admin-demo-label">Demo</span>
+              </div>
+              <div id="stat-under-review-apps" class="admin-stat-value text-amber-600 dark:text-amber-400">--</div>
+              <div class="admin-stat-footer">
+                <span>Active evaluation</span>
+              </div>
+            </div>
+
+            <div class="admin-stat-card">
+              <div class="admin-stat-header">
+                <span class="admin-stat-label">SHORTLISTED</span>
+                <span class="admin-demo-label">Demo</span>
+              </div>
+              <div id="stat-shortlisted-apps" class="admin-stat-value text-indigo-600 dark:text-indigo-400">--</div>
+              <div class="admin-stat-footer">
+                <span>Awaiting Admin decision</span>
+              </div>
+            </div>
+
+            <div class="admin-stat-card">
+              <div class="admin-stat-header">
+                <span class="admin-stat-label">APPROVED</span>
+                <span class="admin-demo-label">Demo</span>
+              </div>
+              <div id="stat-approved-apps" class="admin-stat-value text-emerald-600 dark:text-emerald-400">--</div>
+              <div class="admin-stat-footer">
+                <span>Provisioning tracked separately</span>
+              </div>
+            </div>
+
+            <div class="admin-stat-card">
+              <div class="admin-stat-header">
+                <span class="admin-stat-label">REJECTED</span>
+                <span class="admin-demo-label">Demo</span>
+              </div>
+              <div id="stat-rejected-apps" class="admin-stat-value text-red-600 dark:text-red-400">--</div>
+              <div class="admin-stat-footer">
+                <span>Closed intake</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- C. Applications Table / Cards Container -->
+        <div class="admin-table-container">
+          <!-- Search & Filter Toolbar -->
+          <div class="admin-table-toolbar">
+            <div class="admin-search-wrapper w-full lg:w-72">
+              <svg class="admin-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input
+                type="text"
+                id="app-search-input"
+                class="admin-input admin-search-input"
+                aria-label="Search applications by name, email, application reference, or USN"
+                placeholder="Name, email, AIAC ref, or USN"
+              />
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+              <select id="category-filter" class="admin-select text-xs py-1.5 w-40" aria-label="Filter by application category">
+                <option value="all">All Categories</option>
+                <option value="Student Applicant">Student Applicant</option>
+                <option value="Research Applicant">Research Applicant</option>
+              </select>
+
+              <select id="status-filter" class="admin-select text-xs py-1.5 w-36" aria-label="Filter by application status">
+                <option value="all">All Statuses</option>
+                <option value="Submitted">Submitted</option>
+                <option value="Under Review">Under Review</option>
+                <option value="Shortlisted">Shortlisted</option>
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+
+              <select id="sort-select" class="admin-select text-xs py-1.5 w-44" aria-label="Sort applications">
+                <option value="date-desc">Submitted: Newest</option>
+                <option value="date-asc">Submitted: Oldest</option>
+                <option value="name-asc">Applicant: A to Z</option>
+                <option value="name-desc">Applicant: Z to A</option>
+                <option value="ref-asc">Reference: A to Z</option>
+              </select>
+
+              <button type="button" id="clear-filters-btn" class="admin-btn admin-btn-secondary admin-btn-sm" title="Reset search and filters">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>Reset</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Loading State -->
+          <div id="applications-loading-state" class="hidden p-10 text-center" role="status" aria-live="polite">
+            <span class="admin-spinner w-5 h-5 mx-auto mb-3 block" aria-hidden="true"></span>
+            <p class="text-xs font-mono text-[#64748b] dark:text-[#94a3b8]">Loading demonstration application records...</p>
+          </div>
+
+          <!-- Error State -->
+          <div id="applications-error-state" class="hidden p-10 text-center" role="alert">
+            <div class="max-w-md mx-auto p-4 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 space-y-2.5">
+              <h3 class="text-sm font-semibold text-red-800 dark:text-red-300">Unable to Load Application Fixtures</h3>
+              <p id="applications-error-message" class="text-xs text-red-700 dark:text-red-300 leading-relaxed">
+                Demonstration data or backend application endpoints could not be reached.
+              </p>
+              <button type="button" id="retry-load-btn" class="admin-btn admin-btn-secondary admin-btn-sm">
+                Retry Load
+              </button>
+            </div>
+          </div>
+
+          <!-- Desktop Table + Mobile Cards -->
+          <div id="applications-data-region" class="overflow-x-auto">
+            <table class="admin-table hidden lg:table">
+              <caption class="sr-only">Fictional demonstration intake applications showing application status separately from account provisioning status</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Reference</th>
+                  <th scope="col">Applicant &amp; Email</th>
+                  <th scope="col">Category &amp; Pod</th>
+                  <th scope="col">Application Status</th>
+                  <th scope="col">Account Status</th>
+                  <th scope="col" class="hidden xl:table-cell">Submitted</th>
+                  <th scope="col" class="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="applications-table-body">
+                <!-- Dynamically populated by applications.js -->
+              </tbody>
+            </table>
+
+            <!-- Mobile / Tablet Card Layout -->
+            <ul id="applications-card-list" class="lg:hidden divide-y divide-[#e2e8f0] dark:divide-[#1e293b]" aria-label="Application cards">
+              <!-- Dynamically populated by applications.js -->
+            </ul>
+
+            <!-- Empty State -->
+            <div id="applications-empty-state" class="hidden p-12 text-center">
+              <svg class="w-10 h-10 mx-auto text-[#64748b] dark:text-[#94a3b8] mb-3 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <h3 class="text-sm font-semibold text-[#091124] dark:text-white mb-1">No matching applications found</h3>
+              <p class="text-xs text-[#64748b] dark:text-[#94a3b8] max-w-sm mx-auto mb-4">
+                No intake applications matched your search keywords, category, or status filters.
+              </p>
+              <button type="button" id="empty-reset-btn" class="admin-btn admin-btn-secondary admin-btn-sm">
+                Clear Filters
+              </button>
+            </div>
+          </div>
+
+          <!-- Pagination Bar -->
+          <div class="admin-table-pagination">
+            <div id="pagination-info" class="text-xs font-mono text-[#64748b] dark:text-[#94a3b8]">
+              Preparing application queue...
+            </div>
+            <div id="pagination-controls" class="flex items-center gap-1.5">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Institutional Footer -->
+        <footer class="mt-12 pt-6 border-t border-[#e2e8f0] dark:border-[#1e293b] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono text-[#64748b] dark:text-[#64748b]">
+          <div>AIAC LAB · CSE DIVISION 2 · APPLICATION MANAGEMENT UI (DEMO MODE)</div>
+          <div class="flex items-center gap-4">
+            <a href="users.html" class="hover:text-blue-600 dark:hover:text-blue-400 transition">User Management →</a>
+            <a href="index.html" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Back to Dashboard →</a>
+          </div>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       4. MODALS & REVIEW DIALOGS
+       ====================================================================== -->
+
+  <!-- Modal 1: View Application Details Modal -->
+  <div id="view-application-modal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="view-app-title">
+    <div class="admin-modal max-w-2xl">
+      <div class="admin-modal-header">
+        <div>
+          <h3 id="view-app-title" class="admin-modal-title">Application Record Details</h3>
+          <p id="view-app-ref" class="text-[11px] font-mono text-[#64748b] mt-0.5">--</p>
+        </div>
+        <button type="button" class="close-modal-btn admin-btn-icon" data-modal="view-application-modal" aria-label="Close application details">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="admin-modal-body space-y-5 max-h-[75vh] overflow-y-auto">
+        <!-- Demo & Status Separation Reminder -->
+        <div class="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60 text-[11px] text-blue-900 dark:text-blue-200 leading-relaxed">
+          <strong>Fictional Demo Record:</strong> Application status and linked user account status are tracked independently. Shortlisting or application approval does not automatically provision or activate a login account.
+        </div>
+
+        <!-- Status Separation Panel -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#060913]">
+          <div>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Application Status</span>
+            <div id="view-app-status-badge">--</div>
+          </div>
+          <div>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Account Provisioning</span>
+            <div id="view-app-account-badge">--</div>
+          </div>
+          <div>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Assigned Role</span>
+            <div id="view-app-assigned-role" class="text-xs font-mono text-[#091124] dark:text-white">--</div>
+          </div>
+        </div>
+
+        <!-- Applicant Identity & Academic Baseline (from student_applications schema) -->
+        <div>
+          <h4 class="text-[11px] font-mono uppercase tracking-wider text-[#64748b] mb-2.5">Submitted Application Fields</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">Full Name</span>
+              <span id="view-app-name" class="font-semibold text-[#091124] dark:text-white">--</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">College Email</span>
+              <span id="view-app-email" class="font-mono text-[#091124] dark:text-white break-all">--</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">USN</span>
+              <span id="view-app-usn" class="font-mono text-[#091124] dark:text-white">--</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">Phone</span>
+              <span id="view-app-phone" class="font-mono text-[#091124] dark:text-white">--</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">College / Institution</span>
+              <span id="view-app-college" class="text-[#091124] dark:text-white">--</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">Program &amp; Study Year</span>
+              <span id="view-app-program" class="text-[#091124] dark:text-white">--</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">Application Category</span>
+              <span id="view-app-category" class="text-[#091124] dark:text-white">--</span>
+              <span class="block text-[10px] text-[#64748b]">Classification only; never an application role.</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">Target Pod &amp; Cycle</span>
+              <span id="view-app-pod" class="text-[#091124] dark:text-white">--</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">Weekly Commitment</span>
+              <span id="view-app-hours" class="text-[#091124] dark:text-white">--</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">GitHub Profile</span>
+              <span id="view-app-github">--</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">48-Hour Evaluation Ack</span>
+              <span id="view-app-eval-ack" class="font-mono text-[#091124] dark:text-white">--</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">Submitted At</span>
+              <span id="view-app-submitted" class="font-mono text-[#091124] dark:text-white">--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Research Statement Fields -->
+        <div class="space-y-3 pt-3 border-t border-[#e2e8f0] dark:border-[#1e293b] text-xs">
+          <div>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Research Interest</span>
+            <p id="view-app-interest" class="text-[#091124] dark:text-white leading-relaxed">--</p>
+          </div>
+          <div>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Technical Experience</span>
+            <p id="view-app-experience" class="text-[#334155] dark:text-[#cbd5e1] leading-relaxed">--</p>
+          </div>
+          <div>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Motivation Statement</span>
+            <p id="view-app-motivation" class="text-[#334155] dark:text-[#cbd5e1] leading-relaxed">--</p>
+          </div>
+        </div>
+
+        <!-- Review Notes & Admin Decision History -->
+        <div class="space-y-2.5 pt-3 border-t border-[#e2e8f0] dark:border-[#1e293b] text-xs">
+          <h4 class="text-[11px] font-mono uppercase tracking-wider text-[#64748b]">Review &amp; Decision Log</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">Reviewer / Recommendation</span>
+              <span id="view-app-reviewer" class="text-[#091124] dark:text-white">--</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">Admin Decision</span>
+              <span id="view-app-decision" class="text-[#091124] dark:text-white">--</span>
+            </div>
+          </div>
+          <div>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Review Notes</span>
+            <p id="view-app-review-notes" class="p-2.5 rounded bg-[#f1f5f9] dark:bg-[#111a2e] text-[#334155] dark:text-[#cbd5e1] leading-relaxed">--</p>
+          </div>
+          <div id="view-app-rejection-wrap" class="hidden">
+            <span class="text-red-600 dark:text-red-400 font-mono uppercase text-[10px] block mb-1">Rejection Reason</span>
+            <p id="view-app-rejection-reason" class="p-2.5 rounded bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 text-red-800 dark:text-red-300 leading-relaxed">--</p>
+          </div>
+        </div>
+
+        <!-- Role-Scoped Action Preview Controls -->
+        <div class="pt-3 border-t border-[#e2e8f0] dark:border-[#1e293b] space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[#64748b] font-mono uppercase text-[10px]">Workflow Actions (Opens Confirmation Preview)</span>
+            <span id="view-app-scope-label" class="text-[10px] font-mono text-blue-600 dark:text-blue-400">--</span>
+          </div>
+          <div id="view-app-action-buttons" class="flex flex-wrap gap-2">
+            <!-- Populated dynamically according to RBAC matrix & preview perspective -->
+          </div>
+        </div>
+      </div>
+
+      <div class="admin-modal-footer">
+        <button type="button" class="close-modal-btn admin-btn admin-btn-primary" data-modal="view-application-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Review / Decision Confirmation Preview Modal (Submission Disabled Pending Backend) -->
+  <div id="application-action-modal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="action-modal-title">
+    <div class="admin-modal max-w-lg">
+      <div class="admin-modal-header">
+        <div>
+          <h3 id="action-modal-title" class="admin-modal-title">Application Review Action</h3>
+          <p id="action-modal-subtitle" class="text-[11px] font-mono text-[#64748b] mt-0.5">--</p>
+        </div>
+        <button type="button" class="close-modal-btn admin-btn-icon" data-modal="application-action-modal" aria-label="Close action modal">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="application-action-form" novalidate>
+        <div class="admin-modal-body space-y-4">
+          <div class="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed" role="alert">
+            <span class="font-bold font-mono">Backend Integration Pending:</span>
+            Real review recording, shortlisting, final approval, rejection, and account provisioning are disabled in Demo Mode. Submitting this form will not call Supabase, create accounts, or send emails.
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 p-3 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] text-xs">
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">Application Status</span>
+              <span id="action-modal-app-status" class="font-semibold text-[#091124] dark:text-white">--</span>
+            </div>
+            <div>
+              <span class="text-[#64748b] font-mono uppercase text-[10px] block">Account Status</span>
+              <span id="action-modal-account-status" class="font-semibold text-[#091124] dark:text-white">--</span>
+            </div>
+          </div>
+
+          <div class="text-[11px] text-[#475569] dark:text-[#cbd5e1] space-y-1">
+            <div><span class="font-mono text-[#64748b]">Planned Endpoint:</span> <code id="action-modal-endpoint" class="font-mono text-blue-600 dark:text-blue-400">--</code></div>
+            <div><span class="font-mono text-[#64748b]">Authorized Roles:</span> <span id="action-modal-roles" class="font-mono">--</span></div>
+          </div>
+
+          <div>
+            <label for="action-review-notes" class="admin-label">Evaluation / Decision Notes</label>
+            <textarea id="action-review-notes" rows="3" maxlength="2000" class="admin-input" placeholder="Draft review or decision notes (not persisted without backend)..."></textarea>
+          </div>
+
+          <div id="action-rejection-group" class="hidden">
+            <label for="action-rejection-reason" class="admin-label">Rejection Reason <span class="text-red-500">*</span></label>
+            <textarea id="action-rejection-reason" rows="2" maxlength="500" class="admin-input" placeholder="Required by PATCH /api/v1/admin/applications/{id}/status when rejecting..."></textarea>
+          </div>
+
+          <div id="action-governance-note" class="p-2.5 rounded bg-[#f1f5f9] dark:bg-[#111a2e] text-[11px] text-[#475569] dark:text-[#cbd5e1] leading-relaxed">
+            --
+          </div>
+        </div>
+
+        <div class="admin-modal-footer">
+          <button type="button" class="close-modal-btn admin-btn admin-btn-secondary" data-modal="application-action-modal">Close</button>
+          <button type="submit" id="action-submit-disabled-btn" disabled aria-disabled="true" class="admin-btn admin-btn-primary opacity-50 cursor-not-allowed" title="Backend integration pending">
+            Backend Integration Pending
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script type="module" src="../assets/js/auth/auth-service.js"></script>
+  <script src="../assets/js/admin/admin-config.js"></script>
+  <script src="../assets/js/admin/admin-mock-data.js"></script>
+  <script src="../assets/js/admin/admin-layout.js"></script>
+  <script src="../assets/js/admin/applications.js"></script>
+</body>
+</html>

@@ -9,42 +9,51 @@ document.addEventListener('DOMContentLoaded', () => {
   const openIcon = document.getElementById('menu-open-icon');
   const closeIcon = document.getElementById('menu-close-icon');
 
-  // Keep the shared public navigation connected to the existing auth pages.
-  const desktopNav = document.querySelector('header nav');
-  if (desktopNav && !desktopNav.querySelector('[data-auth-link]')) {
-    const signInLink = document.createElement('a');
-    signInLink.href = 'auth/login.html';
-    signInLink.textContent = 'Sign In';
-    signInLink.className = 'hover:text-[#091124] dark:hover:text-white transition py-1';
-    signInLink.setAttribute('data-auth-link', 'login');
-    desktopNav.appendChild(signInLink);
+  // Remove any legacy public registration links and ensure application-first navigation.
+  document.querySelectorAll('header nav a[href$="register.html"], #mobile-menu a[href$="register.html"], [data-auth-link="register"]').forEach(function (el) {
+    el.remove();
+  });
 
-    const registerLink = document.createElement('a');
-    registerLink.href = 'auth/register.html';
-    registerLink.textContent = 'Register';
-    registerLink.className = 'text-blue-600 dark:text-blue-400 font-semibold hover:text-blue-700 dark:hover:text-blue-300 transition py-1';
-    registerLink.setAttribute('data-auth-link', 'register');
-    desktopNav.appendChild(registerLink);
+  const desktopNav = document.querySelector('header nav');
+  if (desktopNav) {
+    if (!desktopNav.querySelector('a[href="application.html"]')) {
+      const applyLink = document.createElement('a');
+      applyLink.href = 'application.html';
+      applyLink.textContent = 'Apply to AIAC';
+      applyLink.className = 'text-emerald-700 dark:text-emerald-400 font-semibold hover:text-emerald-800 dark:hover:text-emerald-300 transition py-1 whitespace-nowrap';
+      desktopNav.appendChild(applyLink);
+    }
+
+    if (!desktopNav.querySelector('a[href="auth/login.html"], [data-auth-link="login"]')) {
+      const loginLink = document.createElement('a');
+      loginLink.href = 'auth/login.html';
+      loginLink.textContent = 'Member Login';
+      loginLink.className = 'text-blue-600 dark:text-blue-400 font-semibold hover:text-blue-700 dark:hover:text-blue-300 transition py-1 whitespace-nowrap';
+      loginLink.setAttribute('data-auth-link', 'login');
+      desktopNav.appendChild(loginLink);
+    }
   }
 
-  if (mobileMenu && !mobileMenu.querySelector('[data-auth-actions]')) {
-    const authActions = document.createElement('div');
-    authActions.className = 'pt-3 border-t border-[#e2e8f0] dark:border-[#1e293b] flex items-center gap-4';
-    authActions.setAttribute('data-auth-actions', '');
+  if (mobileMenu) {
+    const mobileNav = mobileMenu.querySelector('nav');
+    if (mobileNav) {
+      if (!mobileNav.querySelector('a[href="application.html"]')) {
+        const mobileApplyLink = document.createElement('a');
+        mobileApplyLink.href = 'application.html';
+        mobileApplyLink.textContent = 'Apply to AIAC';
+        mobileApplyLink.className = 'text-emerald-700 dark:text-emerald-400 font-semibold hover:underline py-1';
+        mobileNav.appendChild(mobileApplyLink);
+      }
 
-    [
-      { href: 'auth/login.html', label: 'Sign In', key: 'login' },
-      { href: 'auth/register.html', label: 'Register', key: 'register' }
-    ].forEach(function (item) {
-      const link = document.createElement('a');
-      link.href = item.href;
-      link.textContent = item.label;
-      link.className = 'text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 hover:underline py-1';
-      link.setAttribute('data-auth-link', item.key);
-      authActions.appendChild(link);
-    });
-
-    mobileMenu.appendChild(authActions);
+      if (!mobileNav.querySelector('a[href="auth/login.html"], [data-auth-link="login"]')) {
+        const mobileLoginLink = document.createElement('a');
+        mobileLoginLink.href = 'auth/login.html';
+        mobileLoginLink.textContent = 'Member Login';
+        mobileLoginLink.className = 'text-blue-600 dark:text-blue-400 font-semibold hover:underline py-1';
+        mobileLoginLink.setAttribute('data-auth-link', 'login');
+        mobileNav.appendChild(mobileLoginLink);
+      }
+    }
   }
 
   if (menuBtn && mobileMenu) {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>User Registration — AIAC Research Centre</title>
+  <title>Admissions &amp; Member Access — AIAC Research Centre</title>
 
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -68,248 +68,71 @@
           </svg>
         </button>
 
-        <!-- Back to Sign In Link -->
+        <!-- Member Login Link -->
         <a href="login.html" class="inline-flex items-center gap-1.5 text-xs font-mono font-medium text-[#091124] dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition">
-          <span>Sign In</span>
+          <span>Member Login</span>
           <span>→</span>
         </a>
       </div>
     </div>
   </header>
 
-  <!-- Main Registration Section -->
+  <!-- Main Institutional Admission Notice -->
   <main class="flex-1 flex items-center justify-center px-4 sm:px-6 py-12">
     <div class="max-w-xl w-full">
-      <!-- Institutional Registration Tag -->
       <div class="text-center mb-6">
-        <div class="inline-flex items-center gap-2 text-[11px] font-mono text-blue-600 dark:text-blue-400 uppercase tracking-widest bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/50 px-3 py-1 rounded-full mb-3">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span>RESEARCH APPLICANT REGISTRATION</span>
+        <div class="inline-flex items-center gap-2 text-[11px] font-mono text-amber-700 dark:text-amber-300 uppercase tracking-widest bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 px-3 py-1 rounded-full mb-3">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+          <span>INSTITUTIONAL ADMISSIONS POLICY</span>
         </div>
         <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#091124] dark:text-white">
-          Create AIAC Account
+          Public Registration Is Disabled
         </h1>
-        <p class="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1.5 max-w-md mx-auto leading-relaxed">
-          Register to participate in research pods, submit evaluation benchmarks, and collaborate on open artifacts.
+        <p class="text-xs text-[#64748b] dark:text-[#94a3b8] mt-2 max-w-md mx-auto leading-relaxed">
+          AIAC Research Centre does not support open public account creation. Member accounts and roles are provisioned exclusively after formal institutional review and administrator approval.
         </p>
       </div>
 
-      <!-- Registration Card -->
-      <div class="auth-card p-6 sm:p-9">
-        <!-- Status & Feedback Alert Box -->
-        <div id="reg-alert" class="hidden mb-6 p-3.5 rounded-lg text-xs" role="alert"></div>
+      <section id="register-disabled-notice" class="auth-card p-6 sm:p-8 space-y-6" aria-labelledby="admission-workflow-heading">
+        <div class="p-4 rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/30 text-xs space-y-2">
+          <h2 id="admission-workflow-heading" class="font-mono font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+            How AIAC Membership Works
+          </h2>
+          <ol class="list-decimal list-inside space-y-1.5 text-[#334155] dark:text-[#cbd5e1] leading-relaxed">
+            <li>Submit your institutional intake form through <strong>Apply to AIAC</strong>.</li>
+            <li>Pod Leads and Faculty review your application (shortlisting does not grant account access).</li>
+            <li>Authorized Administrators issue the final institutional approval decision.</li>
+            <li>Once approved, your account is provisioned and you receive a secure invitation link to set your password and sign in via <strong>Member Login</strong>.</li>
+          </ol>
+        </div>
 
-        <form id="register-form" novalidate class="space-y-5">
-          <!-- 1. Full Name & Email Grid -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label for="reg-name" class="admin-label">
-                Full Name <span class="text-blue-600 dark:text-blue-400">*</span>
-              </label>
-              <input
-                type="text"
-                id="reg-name"
-                name="name"
-                autocomplete="name"
-                required
-                class="admin-input"
-                placeholder="First and Last Name"
-              />
-              <span id="reg-name-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
-            </div>
+        <div class="p-3.5 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+          <span class="font-semibold font-mono">Governance Rule:</span> Public applicants cannot create user accounts or select institutional roles (<span class="font-mono">admin</span>, <span class="font-mono">faculty</span>, <span class="font-mono">pod_lead</span>, <span class="font-mono">scholar</span>, <span class="font-mono">student</span>). Application submission and account provisioning are separate operations.
+        </div>
 
-            <div>
-              <label for="reg-email" class="admin-label">
-                Institutional Email <span class="text-blue-600 dark:text-blue-400">*</span>
-              </label>
-              <input
-                type="email"
-                id="reg-email"
-                name="email"
-                autocomplete="email"
-                required
-                class="admin-input"
-                placeholder="you@bmsit.in or college email"
-              />
-              <span id="reg-email-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
-            </div>
-          </div>
-
-          <!-- 2. USN / Employee ID & Account Category Grid -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label for="reg-usn" class="admin-label">
-                USN / Employee ID <span class="text-[11px] text-[#64748b] font-normal">(Optional)</span>
-              </label>
-              <input
-                type="text"
-                id="reg-usn"
-                name="usn"
-                class="admin-input uppercase"
-                placeholder="e.g. 1BM23CS001"
-              />
-            </div>
-
-            <div>
-              <label for="reg-category" class="admin-label">
-                Applicant Category <span class="text-blue-600 dark:text-blue-400">*</span>
-              </label>
-              <select id="reg-category" name="category" required class="admin-select">
-                <option value="">Select category...</option>
-                <option value="student_applicant">Student Applicant (Undergraduate)</option>
-                <option value="research_applicant">Research Applicant (Scholar / Intern)</option>
-              </select>
-              <span id="reg-category-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
-            </div>
-          </div>
-
-          <!-- Important Role Governance Note -->
-          <div class="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-lg text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed font-sans">
-            <span class="font-semibold font-mono">Governance Rule:</span> Privileged roles (<span class="font-mono">Admin</span>, <span class="font-mono">Faculty</span>, <span class="font-mono">Pod Lead</span>) cannot be self-selected. They are provisioned through faculty directorship review following cohort induction.
-          </div>
-
-          <!-- 3. Research Interests (Optional) -->
-          <div>
-            <label for="reg-interests" class="admin-label">
-              Research Areas / Technical Interests <span class="text-[11px] text-[#64748b] font-normal">(Optional)</span>
-            </label>
-            <input
-              type="text"
-              id="reg-interests"
-              name="interests"
-              class="admin-input"
-              placeholder="e.g. Indic NLP, TensorRT Edge Vision, Multi-Agent LangGraph, HPC"
-            />
-          </div>
-
-          <!-- 4. Password & Confirm Password Grid -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <!-- Password Field -->
-            <div>
-              <label for="reg-password" class="admin-label">
-                Password <span class="text-blue-600 dark:text-blue-400">*</span>
-              </label>
-              <div class="relative flex items-center">
-                <input
-                  type="password"
-                  id="reg-password"
-                  name="password"
-                  autocomplete="new-password"
-                  required
-                  class="admin-input pr-10"
-                  placeholder="Min 8 characters"
-                />
-                <button
-                  type="button"
-                  data-toggle-target="reg-password"
-                  class="absolute right-2 text-[#64748b] dark:text-[#94a3b8] hover:text-[#091124] dark:hover:text-white p-1 rounded transition focus:outline-none"
-                  aria-label="Show password"
-                  title="Show password"
-                >
-                  <svg class="icon-eye w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                  </svg>
-                  <svg class="icon-eye-off hidden w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
-                  </svg>
-                </button>
-              </div>
-              <span id="reg-password-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
-
-              <!-- Live Password Strength Meter -->
-              <div class="mt-2">
-                <div class="flex items-center justify-between text-[10px] font-mono text-[#64748b] dark:text-[#94a3b8] mb-1">
-                  <span>Password strength:</span>
-                  <span id="reg-strength-label">None</span>
-                </div>
-                <div class="password-strength-meter">
-                  <div class="password-strength-bar"></div>
-                  <div class="password-strength-bar"></div>
-                  <div class="password-strength-bar"></div>
-                  <div class="password-strength-bar"></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Confirm Password Field -->
-            <div>
-              <label for="reg-confirm-password" class="admin-label">
-                Confirm Password <span class="text-blue-600 dark:text-blue-400">*</span>
-              </label>
-              <div class="relative flex items-center">
-                <input
-                  type="password"
-                  id="reg-confirm-password"
-                  name="confirmPassword"
-                  autocomplete="new-password"
-                  required
-                  class="admin-input pr-10"
-                  placeholder="Re-enter password"
-                />
-                <button
-                  type="button"
-                  data-toggle-target="reg-confirm-password"
-                  class="absolute right-2 text-[#64748b] dark:text-[#94a3b8] hover:text-[#091124] dark:hover:text-white p-1 rounded transition focus:outline-none"
-                  aria-label="Show confirm password"
-                  title="Show confirm password"
-                >
-                  <svg class="icon-eye w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                  </svg>
-                  <svg class="icon-eye-off hidden w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
-                  </svg>
-                </button>
-              </div>
-              <span id="reg-confirm-password-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
-              <div id="reg-match-indicator" class="mt-2 text-[11px] font-mono h-4"></div>
-            </div>
-          </div>
-
-          <!-- 5. Terms & Research Ethics Acknowledgment -->
-          <div class="pt-2">
-            <label class="flex items-start gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                id="reg-terms"
-                name="terms"
-                required
-                class="mt-1 w-4 h-4 rounded border-[#cbd5e1] dark:border-[#334155] text-blue-600 focus:ring-blue-500"
-              />
-              <span class="text-xs text-[#64748b] dark:text-[#94a3b8] leading-relaxed">
-                I declare that all details are accurate and agree to adhere to the <a href="../reproducibility.html" target="_blank" class="text-blue-600 dark:text-blue-400 underline">AIAC Open Science Charter</a>, Code of Academic Conduct, and Reproducibility Standards. <span class="text-blue-600 dark:text-blue-400">*</span>
-              </span>
-            </label>
-            <span id="reg-terms-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
-          </div>
-
-          <!-- Submit Button -->
-          <button
-            type="submit"
-            id="register-submit-btn"
-            class="admin-btn admin-btn-primary w-full py-2.5 text-xs font-mono font-semibold uppercase tracking-wider"
-          >
-            <span>Create Account →</span>
-          </button>
-        </form>
-
-        <!-- Link to Login -->
-        <div class="mt-6 pt-5 border-t border-[#e2e8f0] dark:border-[#1e293b] text-center text-xs text-[#64748b] dark:text-[#94a3b8]">
-          <span>Already registered in the laboratory records?</span>
-          <a href="login.html" class="text-blue-600 dark:text-blue-400 font-semibold hover:underline ml-1">
-            Sign In Here →
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+          <a href="../application.html" id="apply-to-aiac-link" class="admin-btn admin-btn-primary flex-1 py-2.5 px-4 text-xs font-mono font-semibold uppercase tracking-wider text-center justify-center">
+            <span>Apply to AIAC →</span>
+          </a>
+          <a href="login.html" id="member-login-link" class="admin-btn admin-btn-secondary flex-1 py-2.5 px-4 text-xs font-mono font-semibold uppercase tracking-wider text-center justify-center">
+            <span>Member Login →</span>
           </a>
         </div>
-      </div>
+
+        <div class="pt-4 border-t border-[#e2e8f0] dark:border-[#1e293b] text-center text-xs text-[#64748b] dark:text-[#94a3b8]">
+          <span>Need cohort eligibility details first?</span>
+          <a href="../intake.html" class="text-blue-600 dark:text-blue-400 font-semibold hover:underline ml-1">
+            Review Student Intake Criteria →
+          </a>
+        </div>
+      </section>
     </div>
   </main>
 
   <!-- Institutional Footer -->
   <footer class="border-t border-[#e2e8f0] dark:border-[#1e293b] py-6 text-xs font-mono text-[#64748b] dark:text-[#64748b]">
     <div class="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
-      <div>AIAC RESEARCH CENTRE · CSE DIVISION 2 · REGISTRATION GATEWAY</div>
+      <div>AIAC RESEARCH CENTRE · CSE DIVISION 2 · ADMISSIONS &amp; ACCESS</div>
       <div class="flex items-center gap-4 text-[11px]">
         <a href="../reproducibility.html" class="hover:underline">Research Ethics</a>
         <a href="../intake.html" class="hover:underline">Cohort Criteria</a>
@@ -317,8 +140,7 @@
     </div>
   </footer>
 
-  <!-- Authentication Controller Script -->
+  <!-- Auth UI Script (preserves session checks/safe no-op if unconfigured) -->
   <script type="module" src="../assets/js/auth/auth-ui.js"></script>
 </body>
 </html>
-

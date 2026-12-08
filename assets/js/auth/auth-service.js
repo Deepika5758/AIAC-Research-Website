@@ -4,7 +4,6 @@
  * ============================================================================
  *
  * Wraps official Supabase JS Auth SDK calls with consistent error mapping:
- * - signUp()
  * - signIn()
  * - getSession()
  * - refreshSession()
@@ -12,6 +11,9 @@
  * - onAuthStateChange()
  *
  * IMPORTANT:
+ * - Public self-registration is disabled (`signUp()` fails closed and never
+ *   calls Supabase Auth signup APIs). Account provisioning happens only after
+ *   institutional application review and Admin final approval.
  * - Does NOT store passwords, access tokens, refresh tokens, or roles manually.
  * - Does NOT assign AIAC application roles or grant portal access.
  * - Exposes `window.AIAC_AUTH` for non-module scripts (e.g., admin-layout.js).
@@ -20,8 +22,6 @@
 
 import { getSupabaseClient } from './supabase-client.js';
 import { isSupabaseConfigured } from './supabase-config.js';
-
-const ALLOWED_CATEGORIES = new Set(['student_applicant', 'research_applicant']);
 
 function mapSupabaseAuthError(err) {
   if (!err) {
@@ -72,112 +72,20 @@ function unconfiguredResult(error) {
 }
 
 /**
- * Registers a new identity with Supabase Auth using non-privileged applicant metadata only.
+ * Public self-registration is disabled under the AIAC application-first policy.
+ * Always fails closed without calling Supabase Auth signup APIs.
  */
-export async function signUp({
-  email,
-  password,
-  fullName,
-  usnOrEmployeeId = '',
-  accountCategory,
-  researchInterests = '',
-  termsAccepted = false
-}) {
-  if (!ALLOWED_CATEGORIES.has(accountCategory)) {
-    return {
-      ok: false,
-      user: null,
-      session: null,
-      requiresEmailConfirmation: false,
-      error: {
-        code: 'INVALID_CATEGORY',
-        message: 'Invalid applicant category. Privileged roles cannot be selected during registration.'
-      }
-    };
-  }
-
-  if (termsAccepted !== true) {
-    return {
-      ok: false,
-      user: null,
-      session: null,
-      requiresEmailConfirmation: false,
-      error: {
-        code: 'TERMS_REQUIRED',
-        message: 'You must accept the institutional terms and research ethics declaration.'
-      }
-    };
-  }
-
-  const { client, error: clientError } = await getSupabaseClient();
-  if (!client) {
-    return { ...unconfiguredResult(clientError), requiresEmailConfirmation: false };
-  }
-
-  try {
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    const cleanUsn = String(usnOrEmployeeId || '').trim().toUpperCase();
-
-    const { data, error } = await client.auth.signUp({
-      email: cleanEmail,
-      password: String(password || ''),
-      options: {
-        data: {
-          full_name: String(fullName || '').trim(),
-          usn_or_employee_id: cleanUsn || null,
-          account_category: accountCategory,
-          research_interests: String(researchInterests || '').trim() || null,
-          terms_accepted: true
-        }
-      }
-    });
-
-    if (error) {
-      return {
-        ok: false,
-        user: null,
-        session: null,
-        requiresEmailConfirmation: false,
-        error: mapSupabaseAuthError(error)
-      };
+export async function signUp() {
+  return {
+    ok: false,
+    user: null,
+    session: null,
+    requiresEmailConfirmation: false,
+    error: {
+      code: 'SELF_REGISTRATION_DISABLED',
+      message: 'Public self-registration is disabled. Submit an intake application via Apply to AIAC; accounts are provisioned only after administrator approval.'
     }
-
-    const user = data ? data.user : null;
-    const session = data ? data.session : null;
-
-    // Supabase returns an empty identities array when email enumeration protection hides duplicate signups.
-    if (user && Array.isArray(user.identities) && user.identities.length === 0) {
-      return {
-        ok: false,
-        user: null,
-        session: null,
-        requiresEmailConfirmation: false,
-        error: {
-          code: 'EMAIL_EXISTS',
-          message: 'An account with this email address may already exist. Try signing in or check your email.'
-        }
-      };
-    }
-
-    const requiresEmailConfirmation = Boolean(user && !session);
-
-    return {
-      ok: true,
-      user,
-      session,
-      requiresEmailConfirmation,
-      provisioningComplete: false,
-      error: null
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      user: null,
-      session: null,
-      requiresEmailConfirmation: false,
-      error: mapSupabaseAuthError(err)
-    };
-  }
+  };
 }
 
 /**

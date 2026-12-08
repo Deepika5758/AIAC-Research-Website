@@ -584,7 +584,7 @@ header.header-scrolled {
 }
 
 /* Preserve usable public navigation between tablet and desktop widths. */
-@media (min-width: 768px) and (max-width: 1099px) {
+@media (min-width: 768px) and (max-width: 1179px) {
   header nav.hidden.md\:flex {
     display: none !important;
   }
@@ -599,5 +599,19 @@ header.header-scrolled {
 
   #mobile-menu.md\:hidden:not(.hidden) {
     display: block !important;
+  }
+}
+
+@media (min-width: 1180px) {
+  header nav.hidden.md\:flex {
+    gap: 0.9rem;
+  }
+
+  header nav.hidden.md\:flex > a + a {
+    margin-left: 0 !important;
+  }
+
+  header nav.hidden.md\:flex a {
+    white-space: nowrap;
   }
 }

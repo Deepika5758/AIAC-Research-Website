@@ -1,29 +1,28 @@
 /**
  * ============================================================================
  * AIAC Research Centre - Authentication Interface Controller
- * Phase 3 + Phase 7B.1 Member 2 Module: Validation, Supabase Auth & Session UI
+ * Phase 3 + Phase 7B.1 Member 2 Module: Member Login & Session UI
  * ============================================================================
  *
  * PURPOSE:
- * Provides client-side validation and Supabase Auth integration for AIAC
- * Login and Registration interfaces:
+ * Provides client-side validation and Supabase Auth integration for the AIAC
+ * Member Login interface and defends against retired public self-registration:
  * - Real-time password visibility toggling (Show/Hide)
- * - Live password strength estimation
- * - Real-time password confirmation match indicator
  * - Email format and required field validation
  * - Accessible field validation, loading states, and error handling
- * - Supabase JS Auth integration (signIn, signUp, getSession, onAuthStateChange, signOut)
+ * - Supabase JS Auth integration (signIn, getSession, onAuthStateChange, signOut)
+ * - Blocks retired public self-registration form submissions if present
  *
  * IMPORTANT:
+ * - Public self-registration is retired; new applicants must use Apply to AIAC.
  * - Does NOT store passwords, tokens, or roles manually in localStorage/sessionStorage.
  * - Does NOT assign application roles or grant portal access on the frontend.
- * - Does NOT treat Supabase Auth login/signup alone as backend account approval.
+ * - Does NOT treat Supabase Auth login alone as backend account approval.
  * ============================================================================
  */
 
 import {
   signIn,
-  signUp,
   getSession,
   signOut,
   onAuthStateChange
@@ -32,7 +31,7 @@ import {
 function initAuthUI() {
   initPasswordVisibilityToggles();
   initLoginForm();
-  initRegisterForm();
+  initRetiredRegistrationGuard();
   initForgotPassword();
 }
 
@@ -42,14 +41,14 @@ if (document.readyState === 'loading') {
   initAuthUI();
 }
 
-/** Forgot password: placeholder only, no request is made. */
+/** Forgot password: placeholder only until backend/invite password flow is configured. */
 function initForgotPassword() {
   const link = document.querySelector('[data-forgot-password]');
   const alertBox = document.getElementById('auth-alert');
   if (!link) return;
   link.addEventListener('click', function (e) {
     e.preventDefault();
-    showAlert(alertBox, 'info', 'Password reset is not available yet. This feature will be enabled once the authentication backend is connected.');
+    showAlert(alertBox, 'info', 'Password reset is not available yet. Contact an AIAC Administrator if you need account access assistance.');
   });
 }
 
@@ -196,7 +195,7 @@ function initLoginForm() {
 
     setButtonLoading(submitBtn, true, 'Signing In...');
     const result = await signIn({ email, password });
-    setButtonLoading(submitBtn, false, 'Sign In →');
+    setButtonLoading(submitBtn, false, 'Member Login →');
 
     if (!result.ok) {
       showAlert(
@@ -218,251 +217,37 @@ function initLoginForm() {
 }
 
 /**
- * 3. Registration Form Validation, Strength Meter & Supabase Auth Sign-Up
+ * 3. Fail-closed guard in case any cached/legacy DOM still renders #register-form.
  */
-function initRegisterForm() {
+function initRetiredRegistrationGuard() {
   const form = document.getElementById('register-form');
   if (!form) return;
 
-  const nameInput = document.getElementById('reg-name');
-  const emailInput = document.getElementById('reg-email');
-  const usnInput = document.getElementById('reg-usn');
-  const categorySelect = document.getElementById('reg-category');
-  const interestsInput = document.getElementById('reg-interests');
-  const passwordInput = document.getElementById('reg-password');
-  const confirmPasswordInput = document.getElementById('reg-confirm-password');
-  const termsCheckbox = document.getElementById('reg-terms');
   const submitBtn = document.getElementById('register-submit-btn');
   const alertBox = document.getElementById('reg-alert');
-
-  if (passwordInput) {
-    passwordInput.addEventListener('input', function () {
-      hideFieldError('reg-password');
-      updatePasswordStrength(passwordInput.value);
-      checkPasswordMatch(passwordInput.value, confirmPasswordInput ? confirmPasswordInput.value : '');
-    });
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
   }
 
-  if (confirmPasswordInput) {
-    confirmPasswordInput.addEventListener('input', function () {
-      hideFieldError('reg-confirm-password');
-      checkPasswordMatch(passwordInput ? passwordInput.value : '', confirmPasswordInput.value);
-    });
-  }
+  showAlert(
+    alertBox,
+    'info',
+    'Public self-registration is disabled. Please submit an application via Apply to AIAC.'
+  );
 
-  if (nameInput) {
-    nameInput.addEventListener('input', function () { hideFieldError('reg-name'); });
-  }
-  if (emailInput) {
-    emailInput.addEventListener('input', function () { hideFieldError('reg-email'); });
-  }
-  if (categorySelect) {
-    categorySelect.addEventListener('change', function () { hideFieldError('reg-category'); });
-  }
-  if (termsCheckbox) {
-    termsCheckbox.addEventListener('change', function () { hideFieldError('reg-terms'); });
-  }
-
-  form.addEventListener('submit', async function (e) {
+  form.addEventListener('submit', function (e) {
     e.preventDefault();
-    hideAlert(alertBox);
-
-    const name = nameInput ? nameInput.value.trim() : '';
-    const email = emailInput ? emailInput.value.trim() : '';
-    const usn = usnInput ? usnInput.value.trim().toUpperCase() : '';
-    const category = categorySelect ? categorySelect.value : '';
-    const interests = interestsInput ? interestsInput.value.trim() : '';
-    const password = passwordInput ? passwordInput.value : '';
-    const confirmPassword = confirmPasswordInput ? confirmPasswordInput.value : '';
-    const termsAccepted = termsCheckbox ? termsCheckbox.checked : false;
-
-    let isValid = true;
-
-    if (!name) {
-      showFieldError('reg-name', 'Full name is required.');
-      isValid = false;
-    } else if (name.length < 3) {
-      showFieldError('reg-name', 'Full name must be at least 3 characters.');
-      isValid = false;
-    }
-
-    if (!email) {
-      showFieldError('reg-email', 'Institutional email is required.');
-      isValid = false;
-    } else if (!isValidEmail(email)) {
-      showFieldError('reg-email', 'Please enter a valid email address (e.g. you@bmsit.in).');
-      isValid = false;
-    }
-
-    if (!category) {
-      showFieldError('reg-category', 'Please select an applicant category.');
-      isValid = false;
-    } else if (category !== 'student_applicant' && category !== 'research_applicant') {
-      showFieldError('reg-category', 'Invalid account category. Privileged roles cannot be self-selected.');
-      isValid = false;
-    }
-
-    if (!password) {
-      showFieldError('reg-password', 'Password is required.');
-      isValid = false;
-    } else if (password.length < 8) {
-      showFieldError('reg-password', 'Password must be at least 8 characters long.');
-      isValid = false;
-    }
-
-    if (!confirmPassword) {
-      showFieldError('reg-confirm-password', 'Please confirm your password.');
-      isValid = false;
-    } else if (password !== confirmPassword) {
-      showFieldError('reg-confirm-password', 'Passwords do not match.');
-      isValid = false;
-    }
-
-    if (!termsAccepted) {
-      showFieldError('reg-terms', 'You must accept the institutional terms and research ethics declaration.');
-      isValid = false;
-    }
-
-    if (!isValid) return;
-
-    setButtonLoading(submitBtn, true, 'Creating Identity...');
-    const result = await signUp({
-      email,
-      password,
-      fullName: name,
-      usnOrEmployeeId: usn,
-      accountCategory: category,
-      researchInterests: interests,
-      termsAccepted
-    });
-    setButtonLoading(submitBtn, false, 'Create Account →');
-
-    if (!result.ok) {
-      showAlert(
-        alertBox,
-        'error',
-        (result.error && result.error.message) || 'Registration failed. Please try again.'
-      );
-      return;
-    }
-
-    if (passwordInput) passwordInput.value = '';
-    if (confirmPasswordInput) confirmPasswordInput.value = '';
-    updatePasswordStrength('');
-    const matchIndicator = document.getElementById('reg-match-indicator');
-    if (matchIndicator) matchIndicator.textContent = '';
-
-    if (result.requiresEmailConfirmation) {
-      showAlert(
-        alertBox,
-        'info',
-        'Supabase Auth identity created. Please check your email and click the confirmation link. Note: AIAC backend account provisioning (user_accounts) and administrator approval are not connected yet, so your AIAC account is not active or approved.'
-      );
-      return;
-    }
-
     showAlert(
       alertBox,
-      'info',
-      'Supabase Auth identity created, but backend account provisioning (user_accounts) is not connected yet. Your registration is incomplete and no AIAC role or active portal access has been granted.'
+      'error',
+      'Public self-registration is disabled. Accounts are provisioned only after administrator approval.'
     );
   });
 }
 
 /**
- * 4. Live Password Strength Calculator
- */
-function updatePasswordStrength(password) {
-  const bars = document.querySelectorAll('.password-strength-bar');
-  const label = document.getElementById('reg-strength-label');
-  if (!bars.length) return;
-
-  bars.forEach(function (bar) {
-    bar.className = 'password-strength-bar';
-  });
-
-  if (!password) {
-    if (label) {
-      label.textContent = 'None';
-      label.className = 'text-[11px] font-mono text-[#64748b] dark:text-[#94a3b8]';
-    }
-    return;
-  }
-
-  let score = 0;
-  if (password.length >= 8) score++;
-  if (password.length >= 12) score++;
-  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score++;
-  if (/\d/.test(password)) score++;
-  if (/[^a-zA-Z0-9]/.test(password)) score++;
-
-  let level = 'weak';
-  let text = 'Weak';
-  let activeBars = 1;
-
-  if (score <= 1) {
-    level = 'weak';
-    text = 'Weak (Needs 8+ chars & numbers)';
-    activeBars = 1;
-  } else if (score === 2) {
-    level = 'fair';
-    text = 'Fair';
-    activeBars = 2;
-  } else if (score === 3 || score === 4) {
-    level = 'good';
-    text = 'Good';
-    activeBars = 3;
-  } else {
-    level = 'strong';
-    text = 'Strong';
-    activeBars = 4;
-  }
-
-  for (let i = 0; i < activeBars; i++) {
-    if (bars[i]) {
-      bars[i].classList.add(level);
-    }
-  }
-
-  if (label) {
-    label.textContent = text;
-    label.className = 'text-[11px] font-mono font-medium ' + getStrengthTextColor(level);
-  }
-}
-
-function getStrengthTextColor(level) {
-  switch (level) {
-    case 'weak': return 'text-red-500';
-    case 'fair': return 'text-amber-500';
-    case 'good': return 'text-blue-500';
-    case 'strong': return 'text-emerald-500';
-    default: return 'text-slate-500';
-  }
-}
-
-/**
- * 5. Password Confirmation Matching Indicator
- */
-function checkPasswordMatch(password, confirmPassword) {
-  const indicator = document.getElementById('reg-match-indicator');
-  if (!indicator) return;
-
-  if (!confirmPassword) {
-    indicator.textContent = '';
-    return;
-  }
-
-  if (password === confirmPassword) {
-    indicator.className = 'text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-medium';
-    indicator.textContent = '✓ Passwords match';
-  } else {
-    indicator.className = 'text-[11px] font-mono text-red-500 font-medium';
-    indicator.textContent = '✗ Passwords do not match';
-  }
-}
-
-/**
- * 6. Helper Utilities
+ * 4. Helper Utilities
  */
 function isValidEmail(email) {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
