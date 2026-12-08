@@ -9,7 +9,8 @@ from app.core.config import settings
 from app.core.dependencies import CurrentUser
 from app.core.permissions import require_platform_admin
 from app.routers.admin_common import HANDLED, no_store, translate
-from app.schemas.admin_provisioning import ProvisionRequest, ProvisionResponse, ProvisioningStatusResponse
+from app.schemas.admin_provisioning import (ProvisioningConfigResponse, ProvisionRequest, ProvisionResponse,
+                                           ProvisioningStatusResponse)
 from app.schemas.auth import ErrorResponse
 from app.services import provisioning_service as service
 from app.services.auth_admin_gateway import AuthAdminGateway, SupabaseAuthAdminGateway
@@ -64,3 +65,22 @@ def provisioning_status(
         return service.get_status(repo, application_id)
     except HANDLED as exc:
         raise translate(exc) from exc
+
+
+# ------------------------------------------------------------------------------
+# Provisioning availability (Phase 7B.6). Lets the Admin UI disable provisioning
+# controls with an explanation. Exposes ONLY a boolean, never the URL itself.
+# ------------------------------------------------------------------------------
+
+config_router = APIRouter(prefix="/api/v1/admin/provisioning", tags=["Admin Provisioning"],
+                          responses={c: {"model": ErrorResponse} for c in (401, 403, 503)})
+
+
+@config_router.get("/config", response_model=ProvisioningConfigResponse)
+def provisioning_config(
+    response: Response,
+    user: CurrentUser = Depends(require_platform_admin),
+    redirect_url: Optional[str] = Depends(get_invite_redirect_url),
+) -> ProvisioningConfigResponse:
+    no_store(response)
+    return ProvisioningConfigResponse(provisioning_enabled=redirect_url is not None)

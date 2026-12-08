@@ -38,3 +38,10 @@ class ProvisioningStatusResponse(BaseModel):
 
 class ProvisionResponse(ProvisioningStatusResponse):
     message: str
+
+
+class ProvisioningConfigResponse(BaseModel):
+    """Whether provisioning is configured on this server (Phase 7B.6). Boolean only."""
+    model_config = ConfigDict(extra="forbid")
+
+    provisioning_enabled: bool

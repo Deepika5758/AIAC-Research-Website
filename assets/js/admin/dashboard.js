@@ -1,270 +1,189 @@
 /**
- * AIAC Admin Dashboard - Fictional mock-data renderer
+ * ============================================================================
+ * AIAC Admin Dashboard - Live backend data (Phase 7B.6)
+ * ============================================================================
+ * Statistics come only from existing API responses:
+ *  - GET /api/v1/admin/applications?page_size=5  -> summary + latest 5
+ *  - GET /api/v1/admin/users?summary=true&page_size=1 -> account summary
+ *  - GET /api/v1/admin/pods -> research pods
+ * Nothing is invented: a section whose request fails shows an error state.
+ * ============================================================================
  */
-(function () {
-  'use strict';
 
-  var mockData;
+import { apiRequest } from '../auth/api-client.js';
+import { requireActiveAdmin, handleAuthFailure } from '../auth/session-guard.js';
+import { escapeHtml, badge, APP_STATUS, formatDate, show } from './admin-ui.js';
 
-  document.addEventListener('DOMContentLoaded', function () {
-    if (typeof window.AIAC_MOCK_DATA === 'undefined') {
-      console.error('[AIAC Dashboard] Mock data engine not found.');
-      return;
-    }
+const ICONS = {
+  doc: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>',
+  users: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>',
+  check: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>',
+  pods: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>'
+};
 
-    mockData = window.AIAC_MOCK_DATA;
-    renderCurrentDate();
-    renderStatistics();
-    renderApplicationOverview();
-    renderResearchOverview();
-    renderRecentActivity();
-    renderQuickActions();
-  });
+function statCard(item) {
+  const open = item.href ? '<a href="' + escapeHtml(item.href) + '" class="admin-stat-card admin-stat-card-link">' : '<div class="admin-stat-card">';
+  const close = item.href ? '</a>' : '</div>';
+  return open +
+    '<div class="admin-stat-header"><span class="admin-stat-label">' + escapeHtml(item.label) + '</span>' +
+    '<span class="admin-stat-icon ' + escapeHtml(item.tone) + '" aria-hidden="true"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">' + item.icon + '</svg></span></div>' +
+    '<div class="admin-stat-value-row"><strong class="admin-stat-value" id="' + escapeHtml(item.id) + '">' + escapeHtml(item.value) + '</strong></div>' +
+    close;
+}
 
-  function escapeHtml(value) {
-    return String(value == null ? '' : value)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
+function loadingGrid(id, count) {
+  const grid = document.getElementById(id);
+  if (!grid) return;
+  grid.setAttribute('aria-busy', 'true');
+  grid.innerHTML = Array.from({ length: count }, () =>
+    '<div class="admin-stat-card"><div class="admin-skeleton h-3 w-24 mb-3"></div><div class="admin-skeleton h-6 w-12"></div></div>').join('');
+}
+
+function errorBlock(message) {
+  return '<p class="admin-empty-state">' + escapeHtml(message) + '</p>';
+}
+
+function renderApplications(data) {
+  const s = data.summary;
+  const grid = document.getElementById('dashboard-app-grid');
+  grid.setAttribute('aria-busy', 'false');
+  grid.innerHTML = [
+    { id: 'stat-total-applications', label: 'Total Applications', value: s.total, tone: 'blue', icon: ICONS.doc, href: 'applications.html' },
+    { id: 'stat-submitted', label: 'Submitted', value: s.submitted, tone: 'cyan', icon: ICONS.doc, href: 'applications.html?status=submitted' },
+    { id: 'stat-under-review', label: 'Under Review', value: s.under_review, tone: 'amber', icon: ICONS.doc, href: 'applications.html?status=under_review' },
+    { id: 'stat-shortlisted', label: 'Shortlisted', value: s.shortlisted, tone: 'purple', icon: ICONS.doc, href: 'applications.html?status=shortlisted' },
+    { id: 'stat-approved', label: 'Approved', value: s.approved, tone: 'emerald', icon: ICONS.check, href: 'applications.html?status=approved' },
+    { id: 'stat-rejected', label: 'Rejected', value: s.rejected, tone: 'rose', icon: ICONS.doc, href: 'applications.html?status=rejected' }
+  ].map(statCard).join('');
+
+  const overview = document.getElementById('application-overview');
+  if (!s.total) {
+    overview.innerHTML = '<p class="admin-empty-state">No applications have been submitted yet.</p>';
+  } else {
+    const colors = { submitted: 'blue', under_review: 'amber', shortlisted: 'purple', approved: 'emerald', rejected: 'rose' };
+    overview.innerHTML = '<div class="admin-status-overview">' +
+      Object.keys(APP_STATUS).map((key) => {
+        const count = s[key] || 0;
+        const pct = Math.round((count / s.total) * 100);
+        return '<div class="admin-status-row">' +
+          '<div class="admin-status-row-label"><span>' + escapeHtml(APP_STATUS[key].label) + '</span><strong>' + count + '</strong></div>' +
+          '<div class="admin-progress-track" role="progressbar" aria-label="' + escapeHtml(APP_STATUS[key].label) + ' applications" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '">' +
+          '<span class="admin-progress-fill ' + colors[key] + '" style="width:' + pct + '%"></span></div></div>';
+      }).join('') +
+      '</div><div class="admin-overview-total"><span>Total applications</span><strong>' + s.total + '</strong></div>';
   }
 
-  function setText(id, value) {
-    var element = document.getElementById(id);
-    if (element) element.textContent = value;
+  const recent = document.getElementById('recent-activity');
+  if (!data.items.length) {
+    recent.innerHTML = '<p class="admin-empty-state">No applications yet.</p>';
+    return;
   }
+  recent.innerHTML = '<ul class="admin-activity-list">' + data.items.map((app) =>
+    '<li class="admin-activity-item"><div class="admin-activity-marker" aria-hidden="true"></div>' +
+      '<div class="admin-activity-body"><p><strong>' + escapeHtml(app.full_name) + '</strong> · ' + escapeHtml(app.application_ref) + '</p>' +
+      '<span>' + escapeHtml(app.program) + ' · ' + escapeHtml(app.study_year) + '</span></div>' +
+      '<div class="admin-activity-meta">' + badge(APP_STATUS, app.status) +
+      '<time datetime="' + escapeHtml(app.submitted_at) + '">' + escapeHtml(formatDate(app.submitted_at)) + '</time></div></li>'
+  ).join('') + '</ul>';
+}
 
-  function renderCurrentDate() {
-    var dateElement = document.getElementById('dashboard-current-date');
-    if (!dateElement) return;
-
-    var now = new Date();
-    dateElement.dateTime = now.toISOString();
-    dateElement.textContent = new Intl.DateTimeFormat(undefined, {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    }).format(now);
-  }
-
-  function statCard(item) {
-    var linkStart = item.href ? '<a href="' + escapeHtml(item.href) + '" class="admin-stat-card admin-stat-card-link">' : '<div class="admin-stat-card">';
-    var linkEnd = item.href ? '</a>' : '</div>';
-    var icon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">' + item.icon + '</svg>';
-
-    return (
-      linkStart +
-      '<div class="admin-stat-header">' +
-        '<span class="admin-stat-label">' + escapeHtml(item.label) + '</span>' +
-        '<span class="admin-stat-icon ' + escapeHtml(item.tone) + '" aria-hidden="true">' + icon + '</span>' +
-      '</div>' +
-      '<div class="admin-stat-value-row">' +
-        '<strong class="admin-stat-value" id="' + escapeHtml(item.id) + '" aria-label="' + escapeHtml(item.label + ': ' + item.value) + '">' + escapeHtml(item.value) + '</strong>' +
-        '<span class="admin-demo-label">Demo</span>' +
-      '</div>' +
-      linkEnd
+function renderAccounts(users, pods) {
+  const grid = document.getElementById('dashboard-account-grid');
+  grid.setAttribute('aria-busy', 'false');
+  const cards = [];
+  if (users) {
+    const s = users.summary || { total: users.total, active: 0, pending: 0, inactive: 0, suspended: 0 };
+    cards.push(
+      { id: 'stat-total-accounts', label: 'Total Accounts', value: s.total, tone: 'blue', icon: ICONS.users, href: 'users.html' },
+      { id: 'stat-active-accounts', label: 'Active Accounts', value: s.active, tone: 'emerald', icon: ICONS.check, href: 'users.html?status=active' },
+      { id: 'stat-pending-accounts', label: 'Pending', value: s.pending, tone: 'amber', icon: ICONS.users, href: 'users.html?status=pending' },
+      { id: 'stat-inactive-accounts', label: 'Inactive', value: s.inactive, tone: 'cyan', icon: ICONS.users, href: 'users.html?status=inactive' },
+      { id: 'stat-suspended-accounts', label: 'Suspended', value: s.suspended, tone: 'rose', icon: ICONS.users, href: 'users.html?status=suspended' }
     );
   }
+  if (pods) {
+    cards.push({ id: 'stat-research-pods', label: 'Research Pods', value: pods.items.length, tone: 'purple', icon: ICONS.pods });
+  }
+  grid.innerHTML = cards.map(statCard).join('') +
+    (!users ? '<div class="admin-stat-card">' + errorBlock('Account statistics unavailable.') + '</div>' : '') +
+    (!pods ? '<div class="admin-stat-card">' + errorBlock('Pod list unavailable.') + '</div>' : '');
 
-  function renderStatistics() {
-    var grid = document.getElementById('dashboard-stat-grid');
-    if (!grid) return;
+  const research = document.getElementById('research-overview');
+  if (!pods) {
+    research.innerHTML = errorBlock('Research pods could not be loaded.');
+  } else if (!pods.items.length) {
+    research.innerHTML = '<p class="admin-empty-state" id="pods-empty-state">No research pods exist in the database yet. ' +
+      'Pod records (public.pods) are seeded by the research data owner; pod assignment becomes available once they exist.</p>';
+  } else {
+    research.innerHTML = '<div class="admin-research-pods">' + pods.items.map((pod) =>
+      '<div class="admin-pod-row"><div class="admin-pod-heading"><span>' + escapeHtml(pod.badge) + ' · ' + escapeHtml(pod.name) + '</span></div></div>'
+    ).join('') + '</div>';
+  }
+}
 
-    var stats = mockData.getDashboardStats();
-    var overview = stats.overview || {};
-    var cards = [
-      {
-        id: 'stat-total-users', label: 'Total Users', value: overview.total_users || 0, href: 'users.html', tone: 'blue',
-        icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>'
-      },
-      {
-        id: 'stat-active-users', label: 'Active Users', value: overview.active_users || 0, href: 'users.html', tone: 'emerald',
-        icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>'
-      },
-      {
-        id: 'stat-pending-applications', label: 'Pending Applications', value: overview.pending_applications || 0, href: 'applications.html', tone: 'amber',
-        icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>'
-      },
-      {
-        id: 'stat-research-pods', label: 'Research Pods', value: overview.research_pods || 0, href: '../pods.html', tone: 'purple',
-        icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>'
-      },
-      {
-        id: 'stat-active-projects', label: 'Active Projects', value: overview.active_projects || 0, href: '../projects.html', tone: 'cyan',
-        icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>'
-      },
-      {
-        id: 'stat-published-outputs', label: 'Published Outputs', value: overview.published_outputs || 0, href: '../outputs.html', tone: 'rose',
-        icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>'
-      }
-    ];
+function renderQuickActions() {
+  const actions = [
+    { label: 'Applications', detail: 'Review and decide applications', href: 'applications.html', tone: 'amber', icon: ICONS.doc },
+    { label: 'Manage Users', detail: 'Roles, status and pod assignment', href: 'users.html', tone: 'blue', icon: ICONS.users },
+    { label: 'View Pods', detail: 'Open public pod directory', href: '../pods.html', tone: 'purple', icon: ICONS.pods }
+  ];
+  document.getElementById('quick-actions').innerHTML = actions.map((a) =>
+    '<a class="admin-quick-action" href="' + escapeHtml(a.href) + '">' +
+      '<span class="admin-quick-icon ' + a.tone + '" aria-hidden="true"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">' + a.icon + '</svg></span>' +
+      '<span class="admin-quick-copy"><strong>' + escapeHtml(a.label) + '</strong><small>' + escapeHtml(a.detail) + '</small></span>' +
+      '<span class="admin-quick-arrow" aria-hidden="true">→</span></a>').join('');
+}
 
-    grid.innerHTML = cards.map(statCard).join('');
+function renderDate() {
+  const el = document.getElementById('dashboard-current-date');
+  if (!el) return;
+  const now = new Date();
+  el.dateTime = now.toISOString();
+  el.textContent = new Intl.DateTimeFormat(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(now);
+}
+
+async function load() {
+  const errorBox = document.getElementById('dashboard-error');
+  show(errorBox, false);
+  loadingGrid('dashboard-app-grid', 6);
+  loadingGrid('dashboard-account-grid', 6);
+  document.getElementById('application-overview').innerHTML = '<p class="admin-empty-state">Loading…</p>';
+  document.getElementById('research-overview').innerHTML = '<p class="admin-empty-state">Loading…</p>';
+  document.getElementById('recent-activity').innerHTML = '<p class="admin-empty-state">Loading…</p>';
+
+  const [apps, users, pods] = await Promise.allSettled([
+    apiRequest('/api/v1/admin/applications?page=1&page_size=5&sort=date_desc'),
+    apiRequest('/api/v1/admin/users?summary=true&page=1&page_size=1'),
+    apiRequest('/api/v1/admin/pods')
+  ]);
+  for (const r of [apps, users, pods]) {
+    if (r.status === 'rejected' && handleAuthFailure(r.reason)) return;
   }
 
-  function renderApplicationOverview() {
-    var container = document.getElementById('application-overview');
-    if (!container) return;
-
-    var stats = mockData.getDashboardStats();
-    var counts = stats.application_status_counts || {};
-    var statuses = ['Pending', 'Under Review', 'Approved', 'Rejected'];
-    var applications = mockData.getApplications();
-    var total = applications.length;
-    var colors = {
-      'Pending': 'amber',
-      'Under Review': 'blue',
-      'Approved': 'emerald',
-      'Rejected': 'rose'
-    };
-
-    if (!total) {
-      container.innerHTML = '<p class="admin-empty-state">No fictional application records available.</p>';
-      return;
-    }
-
-    container.innerHTML =
-      '<div class="admin-status-overview">' +
-      statuses.map(function (status) {
-        var count = counts[status] || 0;
-        var percent = total ? Math.round((count / total) * 100) : 0;
-        return (
-          '<div class="admin-status-row">' +
-            '<div class="admin-status-row-label"><span>' + escapeHtml(status) + '</span><strong>' + count + '</strong></div>' +
-            '<div class="admin-progress-track" role="progressbar" aria-label="' + escapeHtml(status) + ' applications" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '">' +
-              '<span class="admin-progress-fill ' + colors[status] + '" style="width:' + percent + '%"></span>' +
-            '</div>' +
-          '</div>'
-        );
-      }).join('') +
-      '</div>' +
-      '<div class="admin-overview-total"><span>Total fictional applications</span><strong>' + total + '</strong></div>';
+  const failures = [apps, users, pods].filter((r) => r.status === 'rejected').map((r) => r.reason.message);
+  if (failures.length) {
+    errorBox.textContent = 'Some data could not be loaded: ' + Array.from(new Set(failures)).join(' ');
+    show(errorBox, true);
   }
 
-  function renderResearchOverview() {
-    var container = document.getElementById('research-overview');
-    if (!container) return;
-
-    var pods = mockData.getPods();
-    var projects = mockData.getProjects();
-    var stats = mockData.getDashboardStats();
-    var statusCounts = stats.project_status_counts || {};
-
-    if (!pods.length && !projects.length) {
-      container.innerHTML = '<p class="admin-empty-state">No fictional research records available.</p>';
-      return;
-    }
-
-    var podHtml = pods.map(function (pod) {
-      var progress = Math.max(0, Math.min(100, Number(pod.progress_percent) || 0));
-      return (
-        '<div class="admin-pod-row">' +
-          '<div class="admin-pod-heading"><span>' + escapeHtml(pod.name) + '</span><strong>' + progress + '%</strong></div>' +
-          '<div class="admin-progress-track" role="progressbar" aria-label="' + escapeHtml(pod.name + ' pod progress') + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '">' +
-            '<span class="admin-progress-fill blue" style="width:' + progress + '%"></span>' +
-          '</div>' +
-          '<div class="admin-pod-meta"><span>' + escapeHtml(pod.lead_name) + '</span><span>' + escapeHtml(pod.active_projects) + ' active projects</span></div>' +
-        '</div>'
-      );
-    }).join('');
-
-    var projectHtml = Object.keys(statusCounts).map(function (status) {
-      return '<div class="admin-project-status"><span>' + escapeHtml(status) + '</span><strong>' + statusCounts[status] + '</strong></div>';
-    }).join('');
-
-    container.innerHTML =
-      '<div class="admin-research-pods">' + podHtml + '</div>' +
-      '<div class="admin-project-distribution">' +
-        '<h3>Project Status Distribution</h3>' +
-        (projectHtml || '<p class="admin-empty-state">No project records.</p>') +
-      '</div>';
+  if (apps.status === 'fulfilled') {
+    renderApplications(apps.value);
+  } else {
+    const grid = document.getElementById('dashboard-app-grid');
+    grid.setAttribute('aria-busy', 'false');
+    grid.innerHTML = '<div class="admin-stat-card">' + errorBlock('Application statistics unavailable.') + '</div>';
+    document.getElementById('application-overview').innerHTML = errorBlock('Application overview unavailable.');
+    document.getElementById('recent-activity').innerHTML = errorBlock('Recent applications unavailable.');
   }
+  renderAccounts(users.status === 'fulfilled' ? users.value : null, pods.status === 'fulfilled' ? pods.value : null);
+}
 
-  function formatRelativeTime(timestamp) {
-    var date = new Date(timestamp);
-    if (isNaN(date.getTime())) return 'Date unavailable';
-
-    var diffMs = Date.now() - date.getTime();
-    var future = diffMs < 0;
-    var diff = Math.abs(diffMs);
-    var minute = 60000;
-    var hour = 60 * minute;
-    var day = 24 * hour;
-    var month = 30 * day;
-
-    var value;
-    var unit;
-    if (diff < hour) {
-      value = Math.max(1, Math.floor(diff / minute));
-      unit = value === 1 ? 'minute' : 'minutes';
-    } else if (diff < day) {
-      value = Math.floor(diff / hour);
-      unit = value === 1 ? 'hour' : 'hours';
-    } else if (diff < month) {
-      value = Math.floor(diff / day);
-      unit = value === 1 ? 'day' : 'days';
-    } else {
-      return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
-    }
-    return (future ? 'In ' : '') + value + ' ' + unit + (future ? '' : ' ago');
-  }
-
-  function renderRecentActivity() {
-    var container = document.getElementById('recent-activity');
-    if (!container) return;
-
-    var activity = mockData.getRecentActivity();
-    if (!activity.length) {
-      container.innerHTML = '<p class="admin-empty-state">No recent activity is available.</p>';
-      return;
-    }
-
-    container.innerHTML =
-      '<ul class="admin-activity-list">' +
-      activity.map(function (record) {
-        var timestamp = record.time_iso || record.timestamp;
-        return (
-          '<li class="admin-activity-item">' +
-            '<div class="admin-activity-marker" aria-hidden="true"></div>' +
-            '<div class="admin-activity-body">' +
-              '<p><strong>' + escapeHtml(record.user_name) + '</strong> ' + escapeHtml(record.action) + '</p>' +
-              '<span>' + escapeHtml(record.target || '') + '</span>' +
-            '</div>' +
-            '<div class="admin-activity-meta">' +
-              '<span class="admin-category-badge">' + escapeHtml(record.category) + '</span>' +
-              '<time datetime="' + escapeHtml(record.time_iso || '') + '">' + escapeHtml(formatRelativeTime(timestamp)) + '</time>' +
-            '</div>' +
-          '</li>'
-        );
-      }).join('') +
-      '</ul>';
-  }
-
-  function renderQuickActions() {
-    var container = document.getElementById('quick-actions');
-    if (!container) return;
-
-    var actions = [
-      { label: 'Manage Users', detail: 'Open user management', href: 'users.html', tone: 'blue', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>' },
-      { label: 'View Pods', detail: 'Open public pod directory', href: '../pods.html', tone: 'purple', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>' },
-      { label: 'View Projects', detail: 'Open public project registry', href: '../projects.html', tone: 'cyan', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>' },
-      { label: 'View Outputs', detail: 'Open public outputs', href: '../outputs.html', tone: 'rose', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>' },
-      { label: 'Applications', detail: 'Open application review', href: 'applications.html', tone: 'amber', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>' },
-      { label: 'Settings', detail: 'Coming Soon', disabled: true, tone: 'slate', icon: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>' }
-    ];
-
-    container.innerHTML = actions.map(function (action) {
-      var content =
-        '<span class="admin-quick-icon ' + escapeHtml(action.tone) + '" aria-hidden="true"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">' + action.icon + '</svg></span>' +
-        '<span class="admin-quick-copy"><strong>' + escapeHtml(action.label) + '</strong><small>' + escapeHtml(action.detail) + '</small></span>' +
-        (action.disabled ? '<span class="admin-coming-soon">Coming Soon</span>' : '<span class="admin-quick-arrow" aria-hidden="true">→</span>');
-
-      if (action.disabled) {
-        return '<div class="admin-quick-action disabled" aria-disabled="true">' + content + '</div>';
-      }
-      return '<a class="admin-quick-action" href="' + escapeHtml(action.href) + '">' + content + '</a>';
-    }).join('');
-  }
+(async function init() {
+  const me = await requireActiveAdmin();
+  if (!me) return;
+  renderDate();
+  renderQuickActions();
+  document.getElementById('dashboard-refresh-btn').addEventListener('click', load);
+  await load();
+  window.AIAC_DASHBOARD = { reload: load };
 })();

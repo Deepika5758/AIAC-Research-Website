@@ -89,6 +89,8 @@ class InMemoryAuthGateway:
         return self._to(user_id) if user_id in self.users else None
 
     def invite_user(self, email, redirect_to):
+        if self.fail_invite == "AUTH_EMAIL_EXISTS":  # identity already confirmed (invite accepted)
+            raise AuthEmailExists()
         if self.fail_invite:
             raise AuthGatewayError(self.fail_invite)
         self.invites.append((email, redirect_to))

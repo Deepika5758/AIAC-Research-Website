@@ -96,17 +96,19 @@
 
       <!-- Login Card -->
       <div class="auth-card p-6 sm:p-8">
-        <!-- Active Auth Session Panel (No backend role/approval implied) -->
+        <!-- Active Session Panel: role and status come ONLY from GET /api/v1/auth/me -->
         <div id="auth-session-panel" class="hidden mb-5 p-4 rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/30 text-xs space-y-2.5" role="status" aria-live="polite">
           <div class="flex items-center justify-between gap-2">
-            <span class="font-mono font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">Supabase Auth Session Active</span>
-            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/60">Unverified Portal Access</span>
+            <span class="font-mono font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">Signed In</span>
+            <span id="auth-session-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[#475569] dark:text-[#cbd5e1] border border-[#e2e8f0] dark:border-[#1e293b]">Verifying access…</span>
           </div>
           <p class="text-[#334155] dark:text-[#cbd5e1] leading-relaxed">
             Signed in as <span id="auth-session-email" class="font-mono font-semibold">--</span>.
-            Backend account provisioning (<span class="font-mono">user_accounts</span>) and role verification (<span class="font-mono">GET /api/v1/auth/me</span>) are not connected yet, so no AIAC role or portal access has been granted.
+            <span id="auth-session-detail"></span>
           </p>
-          <div class="pt-1 flex items-center justify-end">
+          <div class="pt-1 flex items-center justify-end gap-2">
+            <a id="auth-continue-link" href="#" class="hidden admin-btn admin-btn-primary admin-btn-sm font-mono text-[11px]">Continue →</a>
+            <button type="button" id="auth-retry-btn" class="hidden admin-btn admin-btn-secondary admin-btn-sm font-mono text-[11px]">Retry verification</button>
             <button type="button" id="auth-signout-btn" class="admin-btn admin-btn-secondary admin-btn-sm font-mono text-[11px]">
               Sign Out
             </button>
@@ -230,7 +232,8 @@
     </div>
   </footer>
 
-  <!-- Authentication Controller Script -->
+  <!-- Public runtime config (git-ignored; generated from backend/.env) + Authentication Controller -->
+  <script src="../assets/js/auth/runtime-config.js"></script>
   <script type="module" src="../assets/js/auth/auth-ui.js"></script>
 </body>
 </html>

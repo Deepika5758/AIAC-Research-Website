@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth aiac-auth-pending">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Member Dashboard — AIAC Research Centre</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Geist & Geist Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Core Stylesheets -->
+  <link rel="stylesheet" href="../assets/css/site.css">
+  <link rel="stylesheet" href="../assets/css/admin.css">
+
+  <!-- Zero-FOUC Theme Initializer -->
+  <script src="../assets/js/theme.js"></script>
+</head>
+<body class="bg-[#f8fafc] text-[#334155] dark:bg-[#060913] dark:text-[#94a3b8] antialiased selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-black">
+  <a href="#member-main-content" class="admin-skip-link">Skip to member dashboard content</a>
+
+  <div class="admin-shell">
+    <!-- Mobile Sidebar Backdrop Overlay -->
+    <div id="member-sidebar-backdrop" class="admin-sidebar-mobile-backdrop"></div>
+
+    <!-- ======================================================================
+         1. MEMBER SIDEBAR NAVIGATION (No Admin Privileges Exposed)
+         ====================================================================== -->
+    <aside id="admin-sidebar" class="admin-sidebar">
+      <div class="admin-sidebar-header">
+        <a href="index.html" class="admin-sidebar-brand" title="AIAC Member Portal">
+          <span class="admin-sidebar-logo-icon">▲</span>
+          <div class="admin-sidebar-brand-text flex flex-col min-w-0">
+            <span class="text-xs font-semibold tracking-tight text-[#091124] dark:text-white">
+              AIAC <span class="text-blue-600 dark:text-blue-400 font-mono text-[11px]">/ MEMBER</span>
+            </span>
+            <span class="text-[9px] text-[#64748b] dark:text-[#94a3b8] font-mono tracking-tight font-normal">
+              RESEARCH PORTAL
+            </span>
+          </div>
+        </a>
+        <button id="mobile-sidebar-close-btn" type="button" class="md:hidden admin-btn-icon" aria-label="Close sidebar">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <nav class="admin-sidebar-nav" aria-label="Member Sidebar Navigation">
+        <div class="admin-nav-group">
+          <div class="admin-nav-heading">WORKSPACE</div>
+          <a href="index.html" class="admin-nav-item active" aria-current="page">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+            </svg>
+            <span class="admin-nav-text">Member Dashboard</span>
+          </a>
+        </div>
+
+        <div class="admin-nav-group">
+          <div class="admin-nav-heading">RESEARCH DIRECTORY</div>
+          <a href="../pods.html" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+            </svg>
+            <span class="admin-nav-text">Research Pods</span>
+          </a>
+          <a href="../projects.html" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+            </svg>
+            <span class="admin-nav-text">Projects</span>
+          </a>
+          <a href="../publications.html" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+            <span class="admin-nav-text">Publications</span>
+          </a>
+          <a href="../reproducibility.html" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span class="admin-nav-text">Resources &amp; Standards</span>
+          </a>
+        </div>
+
+        <div class="admin-nav-group">
+          <div class="admin-nav-heading">ACCOUNT</div>
+          <a href="../index.html" class="admin-nav-item">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
+            <span class="admin-nav-text">Public Website</span>
+          </a>
+          <a href="#logout" class="admin-nav-item text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300">
+            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+            <span class="admin-nav-text">Sign Out</span>
+          </a>
+        </div>
+      </nav>
+
+      <!-- Sidebar Footer User Pill -->
+      <div class="admin-sidebar-footer">
+        <div class="admin-user-pill">
+          <div class="admin-user-avatar">--</div>
+          <div class="admin-user-meta">
+            <span class="admin-user-name">Loading…</span>
+            <span class="admin-user-role-label">--</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ======================================================================
+         2. MAIN WRAPPER & TOPBAR
+         ====================================================================== -->
+    <div class="admin-main-wrap">
+      <header class="admin-topbar">
+        <div class="admin-topbar-left">
+          <button id="sidebar-toggle-btn" type="button" class="admin-sidebar-toggle-btn hidden md:inline-flex" aria-label="Toggle sidebar collapse" aria-expanded="true">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7" />
+            </svg>
+          </button>
+
+          <button id="mobile-sidebar-toggle-btn" type="button" class="admin-sidebar-toggle-btn md:hidden" aria-label="Open mobile navigation menu" aria-expanded="false">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+
+          <nav class="admin-breadcrumb" aria-label="Breadcrumb">
+            <span>Member</span>
+            <span class="admin-breadcrumb-separator">/</span>
+            <span class="admin-breadcrumb-active">Dashboard</span>
+          </nav>
+        </div>
+
+        <div class="admin-topbar-right">
+          <button id="member-refresh-btn" type="button" class="admin-btn admin-btn-secondary admin-btn-sm font-mono text-[11px]" title="Refresh verified session details">
+            Refresh Profile
+          </button>
+
+          <!-- Theme Toggle Button -->
+          <button id="theme-toggle" data-theme-toggle type="button" class="admin-btn-icon" aria-label="Toggle theme" title="Toggle theme (Light/Dark)">
+            <svg class="theme-icon-dark w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+            </svg>
+            <svg class="theme-icon-light hidden w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 9h1m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+            </svg>
+          </button>
+
+          <!-- Member Profile Dropdown -->
+          <div class="relative">
+            <button id="admin-profile-btn" type="button" class="inline-flex items-center gap-2 p-1 rounded-full border border-transparent hover:border-[#cbd5e1] dark:hover:border-[#334155] transition focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="Open profile menu" aria-expanded="false" aria-haspopup="true">
+              <div class="w-7 h-7 rounded-full bg-blue-600 text-white font-mono text-xs font-bold flex items-center justify-center">--</div>
+              <svg class="w-3.5 h-3.5 text-[#64748b] dark:text-[#94a3b8]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            <div id="admin-profile-dropdown" class="admin-dropdown-menu">
+              <div class="px-3 py-2 border-b border-[#e2e8f0] dark:border-[#1e293b]">
+                <div class="text-xs font-semibold text-[#091124] dark:text-white">--</div>
+                <div class="text-[10px] font-mono text-[#64748b] dark:text-[#94a3b8]">--</div>
+              </div>
+              <div class="py-1">
+                <a href="../index.html" class="admin-dropdown-item">
+                  <span>Public Site</span>
+                </a>
+                <a href="../pods.html" class="admin-dropdown-item">
+                  <span>Research Pods</span>
+                </a>
+              </div>
+              <div class="admin-dropdown-divider"></div>
+              <div class="py-1">
+                <a href="#logout" class="admin-dropdown-item text-red-600 dark:text-red-400">
+                  <span>Sign Out</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- ======================================================================
+           3. MAIN CONTENT CANVAS
+           ====================================================================== -->
+      <main id="member-main-content" class="admin-content space-y-6" tabindex="-1">
+        <!-- Loading State -->
+        <div id="member-loading-state" class="admin-card p-6 text-center hidden" role="status" aria-live="polite">
+          <span class="admin-spinner w-5 h-5 mx-auto mb-3 block" aria-hidden="true"></span>
+          <p class="text-xs font-mono text-[#64748b] dark:text-[#94a3b8]">Verifying your AIAC institutional session…</p>
+        </div>
+
+        <!-- Error State -->
+        <div id="member-error-state" class="admin-card p-6 hidden" role="alert">
+          <div class="p-4 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 space-y-3">
+            <h2 class="text-sm font-semibold text-red-800 dark:text-red-300">Unable to Load Member Profile</h2>
+            <p id="member-error-message" class="text-xs text-red-700 dark:text-red-300 leading-relaxed">--</p>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" id="member-error-retry-btn" class="admin-btn admin-btn-secondary admin-btn-sm">Retry</button>
+              <button type="button" id="member-error-signout-btn" class="admin-btn admin-btn-secondary admin-btn-sm">Sign Out</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Welcome Banner -->
+        <section class="admin-welcome" aria-labelledby="member-welcome-heading">
+          <div class="admin-welcome-copy space-y-2">
+            <div class="admin-eyebrow"><span aria-hidden="true"></span> <span id="member-role-eyebrow">INSTITUTIONAL MEMBER PORTAL</span></div>
+            <h1 id="member-welcome-heading">Welcome</h1>
+            <p id="member-welcome-message">Loading your verified AIAC institutional profile…</p>
+          </div>
+          <div id="member-welcome-actions" class="admin-welcome-meta flex flex-wrap items-center gap-2">
+            <button type="button" id="member-signout-btn" class="admin-btn admin-btn-secondary admin-btn-sm font-mono text-[11px]">
+              Sign Out
+            </button>
+          </div>
+        </section>
+
+        <!-- Member Profile & Account Summary -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6" aria-label="Authenticated member details">
+          <article class="admin-card p-6 space-y-4" aria-labelledby="member-profile-heading">
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#e2e8f0] dark:border-[#1e293b]">
+              <div>
+                <p class="admin-card-kicker">Verified Identity</p>
+                <h2 id="member-profile-heading" class="admin-card-title">Account &amp; Role Profile</h2>
+              </div>
+              <span id="member-status-badge" class="admin-badge admin-badge-active">--</span>
+            </div>
+
+            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div>
+                <dt class="text-[#64748b] font-mono uppercase text-[10px]">Full Name</dt>
+                <dd id="member-full-name" class="font-semibold text-[#091124] dark:text-white mt-0.5">--</dd>
+              </div>
+              <div>
+                <dt class="text-[#64748b] font-mono uppercase text-[10px]">Institutional Email</dt>
+                <dd id="member-email" class="font-mono text-[#091124] dark:text-white mt-0.5 break-all">--</dd>
+              </div>
+              <div>
+                <dt class="text-[#64748b] font-mono uppercase text-[10px]">Institutional Role</dt>
+                <dd id="member-role-wrap" class="mt-0.5"><span id="member-role-badge" class="admin-badge badge-role-student">--</span></dd>
+              </div>
+              <div>
+                <dt class="text-[#64748b] font-mono uppercase text-[10px]">Account Status</dt>
+                <dd id="member-account-status" class="font-mono text-[#091124] dark:text-white mt-0.5">--</dd>
+              </div>
+              <div>
+                <dt class="text-[#64748b] font-mono uppercase text-[10px]">USN / Employee ID</dt>
+                <dd id="member-usn-or-id" class="font-mono text-[#091124] dark:text-white mt-0.5">--</dd>
+              </div>
+              <div>
+                <dt class="text-[#64748b] font-mono uppercase text-[10px]">Department</dt>
+                <dd id="member-department" class="text-[#091124] dark:text-white mt-0.5">--</dd>
+              </div>
+            </dl>
+          </article>
+
+          <!-- Assigned Research Pod Card -->
+          <article id="member-pod-card" class="admin-card p-6 space-y-4" aria-labelledby="member-pod-heading">
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#e2e8f0] dark:border-[#1e293b]">
+              <div>
+                <p class="admin-card-kicker">Research Assignment</p>
+                <h2 id="member-pod-heading" class="admin-card-title">Assigned Research Pod</h2>
+              </div>
+              <span id="member-pod-scope-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[#475569] dark:text-[#cbd5e1]">--</span>
+            </div>
+
+            <!-- Populated State -->
+            <div id="member-pod-assigned" class="hidden space-y-3">
+              <div class="p-4 rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/30 space-y-1.5">
+                <div id="member-pod-badge" class="text-[11px] font-mono font-semibold text-blue-700 dark:text-blue-300 uppercase tracking-wider">--</div>
+                <div id="member-pod-name" class="text-base font-semibold text-[#091124] dark:text-white">--</div>
+              </div>
+              <div id="member-directory-pods-wrap" class="hidden space-y-1.5 text-xs">
+                <div class="text-[10px] font-mono uppercase text-[#64748b]">Directory Pod Links</div>
+                <ul id="member-directory-pods-list" class="space-y-1"></ul>
+              </div>
+              <div class="pt-1">
+                <a href="../pods.html" class="admin-btn admin-btn-primary admin-btn-sm font-mono text-[11px]">
+                  Explore Research Pods →
+                </a>
+              </div>
+            </div>
+
+            <!-- Empty State (No Pod Assigned) -->
+            <div id="member-pod-empty" class="hidden p-4 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#060913] space-y-2">
+              <p class="text-xs font-semibold text-[#091124] dark:text-white">No research pod assigned yet</p>
+              <p class="text-xs text-[#64748b] dark:text-[#94a3b8] leading-relaxed">
+                Your account is active, but no institutional research pod is currently linked to your profile. Contact an AIAC Administrator if you expect a pod assignment.
+              </p>
+              <div class="pt-1">
+                <a href="../pods.html" class="text-xs font-mono text-blue-600 dark:text-blue-400 hover:underline">
+                  Browse Public Research Pods →
+                </a>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- Research Directory Navigation -->
+        <section class="admin-card p-6 space-y-4" aria-labelledby="member-links-heading">
+          <div class="pb-3 border-b border-[#e2e8f0] dark:border-[#1e293b]">
+            <p class="admin-card-kicker">Public Institutional Catalog</p>
+            <h2 id="member-links-heading" class="admin-card-title">Research Navigation</h2>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <a href="../pods.html" class="admin-quick-action">
+              <span class="admin-quick-copy">
+                <strong>Research Pods</strong>
+                <small>View all AIAC research pods</small>
+              </span>
+              <span class="admin-quick-arrow" aria-hidden="true">→</span>
+            </a>
+            <a href="../projects.html" class="admin-quick-action">
+              <span class="admin-quick-copy">
+                <strong>Projects</strong>
+                <small>Explore research projects</small>
+              </span>
+              <span class="admin-quick-arrow" aria-hidden="true">→</span>
+            </a>
+            <a href="../publications.html" class="admin-quick-action">
+              <span class="admin-quick-copy">
+                <strong>Publications</strong>
+                <small>Outputs &amp; published papers</small>
+              </span>
+              <span class="admin-quick-arrow" aria-hidden="true">→</span>
+            </a>
+            <a href="../reproducibility.html" class="admin-quick-action">
+              <span class="admin-quick-copy">
+                <strong>Resources</strong>
+                <small>Reproducibility &amp; lab guides</small>
+              </span>
+              <span class="admin-quick-arrow" aria-hidden="true">→</span>
+            </a>
+          </div>
+        </section>
+
+        <!-- Backend Permissions (Informational Only) -->
+        <section class="admin-card p-6 space-y-3" aria-labelledby="member-permissions-heading">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="admin-card-kicker">Server-Reported Capabilities</p>
+              <h2 id="member-permissions-heading" class="admin-card-title">Authorized Access Scope</h2>
+            </div>
+            <span class="text-[10px] font-mono text-[#64748b]">Enforced by FastAPI on every request</span>
+          </div>
+          <div id="member-permissions-list" class="flex flex-wrap gap-1.5 font-mono text-[11px]">
+            <!-- Populated from GET /api/v1/auth/me -->
+          </div>
+        </section>
+
+        <footer class="mt-8 pt-6 border-t border-[#e2e8f0] dark:border-[#1e293b] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono text-[#64748b]">
+          <div>AIAC RESEARCH CENTRE · CSE DIVISION 2 · MEMBER PORTAL</div>
+          <div class="flex items-center gap-4">
+            <a href="../index.html" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Public Website →</a>
+          </div>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="../assets/js/member/member-dashboard.js"></script>
+</body>
+</html>

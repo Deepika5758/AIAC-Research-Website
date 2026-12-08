@@ -249,6 +249,31 @@ export async function refreshSession() {
 }
 
 /**
+ * Sets the password of the CURRENTLY signed-in user (Phase 7B.7C: invitation
+ * acceptance). The password goes straight to Supabase Auth; it is never
+ * stored, logged or sent to the AIAC backend.
+ */
+export async function updatePassword(password) {
+  const { client, error: clientError } = await getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: clientError };
+  }
+  try {
+    const { error } = await client.auth.updateUser({ password: String(password || '') });
+    if (error) {
+      const code = String(error.code || '').toLowerCase();
+      if (code === 'same_password') {
+        return { ok: false, error: { code: 'SAME_PASSWORD', message: 'Choose a password different from your previous one.' } };
+      }
+      return { ok: false, error: mapSupabaseAuthError(error) };
+    }
+    return { ok: true, error: null };
+  } catch (err) {
+    return { ok: false, error: mapSupabaseAuthError(err) };
+  }
+}
+
+/**
  * Signs out of the Supabase Auth client session.
  */
 export async function signOut() {
@@ -260,12 +285,33 @@ export async function signOut() {
   try {
     const { error } = await client.auth.signOut();
     if (error) {
+      clearLocalAuthSession();
       return { ok: false, skippedRemote: false, error: mapSupabaseAuthError(error) };
     }
     return { ok: true, skippedRemote: false, error: null };
   } catch (err) {
+    clearLocalAuthSession();
     return { ok: false, skippedRemote: false, error: mapSupabaseAuthError(err) };
   }
+}
+
+/**
+ * Fallback when the remote sign-out call fails (e.g. offline): removes the
+ * SDK-managed session entries from this browser so the user is signed out
+ * locally regardless.
+ */
+function clearLocalAuthSession() {
+  ['localStorage', 'sessionStorage'].forEach(function (name) {
+    try {
+      const store = typeof window !== 'undefined' ? window[name] : null;
+      if (!store) return;
+      Object.keys(store).forEach(function (key) {
+        if (/^sb-.*-auth-token/.test(key)) store.removeItem(key);
+      });
+    } catch (_err) {
+      // storage unavailable: nothing to clear
+    }
+  });
 }
 
 /**

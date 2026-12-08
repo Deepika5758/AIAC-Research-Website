@@ -11,6 +11,9 @@ backend/.env
 !.env.example
 !backend/.env.example
 
+# Frontend runtime config generated from backend/.env (public values, project-specific)
+assets/js/auth/runtime-config.js
+
 # Python cache & bytecode
 __pycache__/
 *.py[cod]

@@ -10,7 +10,6 @@
  * - Mobile sidebar drawer open/close with backdrop dismissal
  * - Active page navigation indicator
  * - Admin user profile dropdown menu (with outside click & ESC handling)
- * - Notification trigger interactions
  * - Integration with AIAC Dark/Light theme manager (theme.js)
  * ============================================================================
  */
@@ -23,7 +22,6 @@
     initMobileSidebar();
     initActiveNavLinks();
     initProfileDropdown();
-    initNotifications();
     initLogoutAction();
   });
 
@@ -171,20 +169,30 @@
    * Highlights the current route based on window.location.pathname.
    */
   function initActiveNavLinks() {
-    var currentPath = window.location.pathname.split('/').pop() || 'index.html';
+    var rawPath = window.location.pathname || '';
+    var currentPath = rawPath.split('/').pop() || 'index.html';
+    if (currentPath === 'admin') {
+      currentPath = 'index.html';
+    }
+
+    var adminRoutes = ['index.html', 'users.html', 'applications.html'];
+    var isKnownAdminRoute = adminRoutes.indexOf(currentPath) !== -1;
     var navLinks = document.querySelectorAll('.admin-nav-item');
+    var matchedOne = false;
 
     navLinks.forEach(function (link) {
-      var href = link.getAttribute('href');
-      if (!href) return;
-
+      var href = link.getAttribute('href') || '';
+      var isHashOnly = href.charAt(0) === '#';
       var linkPath = href.split('#')[0].split('?')[0];
 
-      if (
-        linkPath === currentPath ||
-        (currentPath === '' && linkPath === 'index.html') ||
-        (currentPath === 'index.html' && linkPath === '')
-      ) {
+      var isMatch =
+        !isHashOnly &&
+        !matchedOne &&
+        isKnownAdminRoute &&
+        linkPath === currentPath;
+
+      if (isMatch) {
+        matchedOne = true;
         link.classList.add('active');
         link.setAttribute('aria-current', 'page');
       } else {
@@ -242,20 +250,7 @@
   }
 
   /**
-   * 5. Basic Notification Interaction (Demonstration Feedback)
-   */
-  function initNotifications() {
-    var notifBtn = document.getElementById('notification-btn');
-    if (!notifBtn) return;
-
-    notifBtn.addEventListener('click', function (e) {
-      e.preventDefault();
-      showAdminToast('Recent fictional activity is available in the dashboard feed.', '🔔');
-    });
-  }
-
-  /**
-   * Lightweight Toast Notification Helper
+   * 5. Lightweight Toast Notification Helper
    * Independent of external libraries; uses admin.css styling.
    */
   function showAdminToast(message, icon) {
@@ -275,7 +270,14 @@
     toast.style.transform = 'translateY(10px)';
     toast.style.opacity = '0';
 
-    toast.innerHTML = '<span class="text-blue-500 font-bold text-sm">' + toastIcon + '</span><span class="font-medium">' + message + '</span>';
+    var iconEl = document.createElement('span');
+    iconEl.className = 'text-blue-500 font-bold text-sm';
+    iconEl.textContent = toastIcon;
+    var textEl = document.createElement('span');
+    textEl.className = 'font-medium';
+    textEl.textContent = message;
+    toast.appendChild(iconEl);
+    toast.appendChild(textEl);
     container.appendChild(toast);
 
     // Trigger animation in

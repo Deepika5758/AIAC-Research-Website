@@ -16,6 +16,51 @@ export const SUPABASE_SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase
 let cachedClient = null;
 let cachedConfigKey = null;
 
+// "Remember this browser session" preference (a boolean flag, never a token).
+// When off, the SDK keeps its session in sessionStorage so it ends with the tab.
+const REMEMBER_KEY = 'aiac_remember_session';
+
+function safeStore(name) {
+  try {
+    return typeof window !== 'undefined' && window[name] ? window[name] : null;
+  } catch (_err) {
+    return null;
+  }
+}
+
+export function setRememberSession(remember) {
+  const local = safeStore('localStorage');
+  if (local) local.setItem(REMEMBER_KEY, remember ? '1' : '0');
+}
+
+function rememberSession() {
+  const local = safeStore('localStorage');
+  return !local || local.getItem(REMEMBER_KEY) !== '0';
+}
+
+/** Storage adapter handed to the Supabase SDK (SDK-managed session only). */
+export const sessionStorageAdapter = {
+  getItem(key) {
+    const local = safeStore('localStorage');
+    const session = safeStore('sessionStorage');
+    return (local && local.getItem(key)) || (session && session.getItem(key)) || null;
+  },
+  setItem(key, value) {
+    const local = safeStore('localStorage');
+    const session = safeStore('sessionStorage');
+    const target = rememberSession() ? local : session;
+    const other = target === local ? session : local;
+    if (other) other.removeItem(key);
+    if (target) target.setItem(key, value);
+  },
+  removeItem(key) {
+    const local = safeStore('localStorage');
+    const session = safeStore('sessionStorage');
+    if (local) local.removeItem(key);
+    if (session) session.removeItem(key);
+  }
+};
+
 /**
  * Loads `createClient` from an injected SDK override (tests) or the CDN ESM build.
  */
@@ -60,7 +105,8 @@ export async function getSupabaseClient() {
       auth: {
         autoRefreshToken: true,
         persistSession: true,
-        detectSessionInUrl: true
+        detectSessionInUrl: true,
+        storage: sessionStorageAdapter
       }
     });
     cachedConfigKey = configKey;

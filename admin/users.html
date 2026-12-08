@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
+<html lang="en" class="scroll-smooth aiac-auth-pending">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -96,25 +96,25 @@
         <!-- Group 2: Research Management -->
         <div class="admin-nav-group">
           <div class="admin-nav-heading">RESEARCH MANAGEMENT</div>
-          <a href="pods.html" class="admin-nav-item">
+          <a href="../pods.html" class="admin-nav-item">
             <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
             </svg>
             <span class="admin-nav-text">Research Pods</span>
           </a>
-          <a href="projects.html" class="admin-nav-item">
+          <a href="../projects.html" class="admin-nav-item">
             <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
             </svg>
             <span class="admin-nav-text">Projects</span>
           </a>
-          <a href="outputs.html" class="admin-nav-item">
+          <a href="../outputs.html" class="admin-nav-item">
             <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
             </svg>
             <span class="admin-nav-text">Outputs</span>
           </a>
-          <a href="people.html" class="admin-nav-item">
+          <a href="../people.html" class="admin-nav-item">
             <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>
@@ -125,13 +125,6 @@
         <!-- Group 3: System -->
         <div class="admin-nav-group">
           <div class="admin-nav-heading">SYSTEM</div>
-          <a href="#settings" class="admin-nav-item">
-            <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-            <span class="admin-nav-text">Settings</span>
-          </a>
           <a href="../index.html" class="admin-nav-item">
             <svg class="admin-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
@@ -189,19 +182,11 @@
         </div>
 
         <div class="admin-topbar-right">
-          <!-- Mock Data Mode Indicator Badge -->
-          <div class="admin-mock-indicator" title="Operating on in-memory demonstration data">
-            <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-            <span>MOCK DATA MODE</span>
+          <!-- Live Backend Indicator -->
+          <div class="admin-live-indicator" title="Connected to the AIAC FastAPI backend (Supabase Dev project)">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span>LIVE · DEV BACKEND</span>
           </div>
-
-          <!-- Notification Trigger Button -->
-          <button id="notification-btn" class="admin-btn-icon relative" aria-label="View notifications" title="Notifications">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-            </svg>
-            <span class="absolute top-1 right-1 w-2 h-2 rounded-full bg-blue-600"></span>
-          </button>
 
           <!-- Theme Toggle Button -->
           <button id="theme-toggle" data-theme-toggle class="admin-btn-icon" aria-label="Toggle theme" title="Toggle theme">
@@ -231,19 +216,6 @@
                 <div class="text-[10px] font-mono text-[#64748b] dark:text-[#94a3b8]">admin@bmsit.in</div>
               </div>
               <div class="py-1">
-                <a href="#profile" class="admin-dropdown-item">
-                  <svg class="w-3.5 h-3.5 text-[#64748b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                  </svg>
-                  <span>My Profile</span>
-                </a>
-                <a href="#settings" class="admin-dropdown-item">
-                  <svg class="w-3.5 h-3.5 text-[#64748b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  </svg>
-                  <span>Preferences</span>
-                </a>
                 <a href="../index.html" class="admin-dropdown-item">
                   <svg class="w-3.5 h-3.5 text-[#64748b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
@@ -268,7 +240,7 @@
       <!-- ======================================================================
            3. MAIN CONTENT: USER MANAGEMENT
            ====================================================================== -->
-      <main class="admin-content space-y-6">
+      <main id="admin-main-content" class="admin-content space-y-6" tabindex="-1">
         <!-- A. Page Header -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -285,18 +257,13 @@
           </div>
 
           <div class="flex items-center gap-2.5">
-            <button id="open-add-user-btn" class="admin-btn admin-btn-primary">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-              </svg>
-              <span>Add User</span>
-            </button>
+            <button type="button" id="users-refresh-btn" class="admin-btn admin-btn-secondary admin-btn-sm">Refresh</button>
           </div>
         </div>
 
-        <!-- Demo Notice -->
-        <div class="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed" role="note">
-          <span class="font-bold font-mono">Demonstration data:</span> every record on this page is fictional and held in memory only; changes are lost on reload. Safeguards such as self-demotion and last-Admin checks are user-experience aids only. They are <strong>not</strong> security or authorization. Real enforcement will come from the shared backend. Demo acting admin: <span id="demo-acting-admin" class="font-mono">--</span>.
+        <!-- Governance Notice -->
+        <div class="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60 text-[11px] text-blue-900 dark:text-blue-200 leading-relaxed" role="note">
+          Accounts are created only by provisioning an <a href="applications.html" class="underline">approved application</a>; there is no manual sign-up. Role, status and pod changes are authorized and audited by the backend. Administrators cannot change their own role or status, and the last active Administrator cannot be demoted, suspended or deactivated.
         </div>
 
         <!-- B. Dynamic Summary Cards -->
@@ -410,11 +377,11 @@
               <!-- Role Filter -->
               <select id="role-filter" class="admin-select text-xs py-1.5 w-36" aria-label="Filter by role">
                 <option value="all">All Roles</option>
-                <option value="Admin">Admin</option>
-                <option value="Faculty">Faculty</option>
-                <option value="Pod Lead">Pod Lead</option>
-                <option value="Scholar">Scholar</option>
-                <option value="Student">Student</option>
+                <option value="admin">Admin</option>
+                <option value="faculty">Faculty</option>
+                <option value="pod_lead">Pod Lead</option>
+                <option value="scholar">Scholar</option>
+                <option value="student">Student</option>
               </select>
 
               <!-- Status Filter -->
@@ -428,10 +395,11 @@
 
               <!-- Sort Filter -->
               <select id="sort-select" class="admin-select text-xs py-1.5 w-40" aria-label="Sort users">
-                <option value="date-desc">Registered: Newest</option>
-                <option value="date-asc">Registered: Oldest</option>
-                <option value="name-asc">Name: A to Z</option>
-                <option value="name-desc">Name: Z to A</option>
+                <option value="name_asc">Name: A to Z</option>
+                <option value="name_desc">Name: Z to A</option>
+                <option value="created_desc">Created: Newest</option>
+                <option value="created_asc">Created: Oldest</option>
+                <option value="email_asc">Email: A to Z</option>
               </select>
 
               <!-- Clear Filters Button -->
@@ -444,11 +412,23 @@
             </div>
           </div>
 
+          <div id="users-loading-state" class="hidden p-10 text-center" role="status" aria-live="polite">
+            <span class="admin-spinner w-5 h-5 mx-auto mb-3 block" aria-hidden="true"></span>
+            <p class="text-xs font-mono text-[#64748b] dark:text-[#94a3b8]">Loading user accounts...</p>
+          </div>
+          <div id="users-error-state" class="hidden p-10 text-center" role="alert">
+            <div class="max-w-md mx-auto p-4 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 space-y-2.5">
+              <h3 class="text-sm font-semibold text-red-800 dark:text-red-300">Unable to Load Users</h3>
+              <p id="users-error-message" class="text-xs text-red-700 dark:text-red-300 leading-relaxed">The user service could not be reached.</p>
+              <button type="button" id="users-retry-btn" class="admin-btn admin-btn-secondary admin-btn-sm">Retry</button>
+            </div>
+          </div>
+
           <!-- Table Content -->
-          <div class="overflow-x-auto">
+          <div id="users-data-region" class="overflow-x-auto">
             <!-- Table layout: desktop and large tablets (lg and up) -->
             <table class="admin-table hidden lg:table">
-              <caption class="sr-only">Fictional demonstration user accounts with role, department, pod, status and registration date</caption>
+              <caption class="sr-only">Institutional user accounts with role, department, pod, status and creation date</caption>
               <thead>
                 <tr>
                   <th scope="col" class="hidden xl:table-cell">User ID</th>
@@ -456,7 +436,7 @@
                   <th scope="col">Role</th>
                   <th scope="col">Department / Pod</th>
                   <th scope="col">Account Status</th>
-                  <th scope="col" class="hidden xl:table-cell">Registered</th>
+                  <th scope="col" class="hidden xl:table-cell">Created</th>
                   <th scope="col" class="text-right">Actions</th>
                 </tr>
               </thead>
@@ -498,11 +478,11 @@
 
         <!-- Institutional Footer -->
         <footer class="mt-12 pt-6 border-t border-[#e2e8f0] dark:border-[#1e293b] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono text-[#64748b] dark:text-[#64748b]">
-          <div>AIAC LAB · CSE DIVISION 2 · USER MANAGEMENT MODULE (PHASE 4)</div>
+          <div>AIAC LAB · CSE DIVISION 2 · USER MANAGEMENT</div>
           <div class="flex items-center gap-4">
             <span class="inline-flex items-center gap-1.5">
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-              <span>STANDALONE DEMONSTRATION MODE</span>
+              <span>LIVE BACKEND</span>
             </span>
             <a href="index.html" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Back to Dashboard →</a>
           </div>
@@ -514,94 +494,6 @@
   <!-- ======================================================================
        4. MODALS & DIALOGS
        ====================================================================== -->
-
-  <!-- Modal 1: Add User Modal -->
-  <div id="add-user-modal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="add-modal-title">
-    <div class="admin-modal max-w-lg">
-      <div class="admin-modal-header">
-        <h3 id="add-modal-title" class="admin-modal-title">Add New Institutional User</h3>
-        <button type="button" class="close-modal-btn admin-btn-icon" data-modal="add-user-modal" aria-label="Close modal">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-      <form id="add-user-form" novalidate>
-        <div class="admin-modal-body space-y-4">
-          <!-- Demonstration Notice -->
-          <div class="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-[11px] text-blue-800 dark:text-blue-300 leading-relaxed">
-            <span class="font-bold font-mono">Demonstration Mode:</span> This fictional account is added to the in-memory store for this page session only. Nothing is saved or sent anywhere.
-          </div>
-
-          <!-- Full Name -->
-          <div>
-            <label for="add-user-name" class="admin-label">Full Name <span class="text-blue-600">*</span></label>
-            <input type="text" id="add-user-name" required maxlength="80" autocomplete="off" class="admin-input" placeholder="e.g. Anand R. Kulkarni" />
-            <span id="add-user-name-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
-          </div>
-
-          <!-- Institutional Email -->
-          <div>
-            <label for="add-user-email" class="admin-label">Institutional Email <span class="text-blue-600">*</span></label>
-            <input type="email" id="add-user-email" required maxlength="120" autocomplete="off" class="admin-input" placeholder="e.g. anand.k@bmsit.in" />
-            <span id="add-user-email-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
-          </div>
-
-          <!-- USN / Employee ID & Department Grid -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label for="add-user-usn" class="admin-label">USN / Employee ID</label>
-              <input type="text" id="add-user-usn" maxlength="30" autocomplete="off" class="admin-input uppercase" placeholder="e.g. 1BM23CS012" />
-              <span id="add-user-usn-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
-            </div>
-            <div>
-              <label for="add-user-dept" class="admin-label">Department</label>
-              <input type="text" id="add-user-dept" maxlength="80" class="admin-input" value="Department of CSE" />
-            </div>
-          </div>
-
-          <!-- Research Pod & Role Grid -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label for="add-user-pod" class="admin-label">Research Pod Assignment</label>
-              <select id="add-user-pod" class="admin-select">
-                <option value="All Pods / Cross-Lab">All Pods / Cross-Lab</option>
-                <option value="Pod 01: Regional NLP">Pod 01: Regional NLP</option>
-                <option value="Pod 02: Edge AI & Vision">Pod 02: Edge AI & Vision</option>
-                <option value="Pod 03: Agentic AI">Pod 03: Agentic AI</option>
-                <option value="Pod 04: Healthcare & Bio-Signals">Pod 04: Healthcare & Bio-Signals</option>
-                <option value="Pod 05: Secure AI">Pod 05: Secure AI</option>
-                <option value="Pod 06: Systems & HPC">Pod 06: Systems & HPC</option>
-              </select>
-            </div>
-            <div>
-              <label for="add-user-role" class="admin-label">Account Role <span class="text-blue-600">*</span></label>
-              <select id="add-user-role" required class="admin-select">
-                <option value="Student">Student</option>
-                <option value="Scholar">Scholar</option>
-                <option value="Pod Lead">Pod Lead</option>
-                <option value="Faculty">Faculty</option>
-                <option value="Admin">Admin</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Initial Status -->
-          <div>
-            <label for="add-user-status" class="admin-label">Initial Status</label>
-            <select id="add-user-status" class="admin-select">
-              <option value="active">Active (Immediate Access)</option>
-              <option value="pending">Pending (Review Queue)</option>
-            </select>
-          </div>
-        </div>
-        <div class="admin-modal-footer">
-          <button type="button" class="close-modal-btn admin-btn admin-btn-secondary" data-modal="add-user-modal">Cancel</button>
-          <button type="submit" class="admin-btn admin-btn-primary">Add User</button>
-        </div>
-      </form>
-    </div>
-  </div>
 
   <!-- Modal 2: View User Details Modal -->
   <div id="view-user-modal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="view-modal-title">
@@ -642,7 +534,7 @@
             <span id="view-user-usn" class="font-mono text-[#091124] dark:text-white font-medium">--</span>
           </div>
           <div>
-            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Registered Date</span>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Created</span>
             <span id="view-user-date" class="font-mono text-[#091124] dark:text-white">--</span>
           </div>
           <div>
@@ -655,32 +547,41 @@
           </div>
         </div>
 
-        <!-- Registration Information (fictional) -->
-        <div class="pt-4 border-t border-[#e2e8f0] dark:border-[#1e293b]">
-          <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-2">Registration Information (fictional demo data)</span>
-          <div class="grid grid-cols-2 gap-4 text-xs">
-            <div>
-              <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Account Category</span>
-              <span id="view-user-category" class="text-[#091124] dark:text-white">--</span>
-              <span class="block text-[10px] text-[#64748b] mt-0.5">Classification only; grants no permissions.</span>
-            </div>
-            <div>
-              <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Terms & Ethics Agreement</span>
-              <span id="view-user-terms" class="text-[#091124] dark:text-white">--</span>
-            </div>
-            <div class="col-span-2">
-              <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Research Interests</span>
-              <span id="view-user-interests" class="text-[#091124] dark:text-white">--</span>
-            </div>
+        <div class="grid grid-cols-2 gap-4 text-xs">
+          <div>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Account Category</span>
+            <span id="view-user-category" class="text-[#091124] dark:text-white">--</span>
+            <span class="block text-[10px] text-[#64748b] mt-0.5">Classification only; grants no permissions.</span>
+          </div>
+          <div>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1">Activated</span>
+            <span id="view-user-activated" class="font-mono text-[#091124] dark:text-white">--</span>
           </div>
         </div>
 
-        <!-- RBAC Permissions Preview -->
-        <div class="pt-4 border-t border-[#e2e8f0] dark:border-[#1e293b]">
-          <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-2">Granted RBAC Capabilities (display only)</span>
-          <p id="view-user-role-desc" class="text-[11px] text-[#64748b] mb-2"></p>
-          <div id="view-user-permissions" class="flex flex-wrap gap-1.5 font-mono text-[10px]">
-            <!-- Populated dynamically -->
+        <!-- Account management (all changes are authorized and audited by the backend) -->
+        <div id="view-user-manage" class="pt-4 border-t border-[#e2e8f0] dark:border-[#1e293b] space-y-4">
+          <div id="view-user-self-note" class="admin-inline-note hidden">This is your own account. Administrators cannot change their own role or status.</div>
+          <div>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-2">Role</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="manage-role-select" class="admin-select text-xs py-1.5 w-40" aria-label="New role">
+                <option value="student">Student</option>
+                <option value="scholar">Scholar</option>
+                <option value="pod_lead">Pod Lead</option>
+                <option value="faculty">Faculty</option>
+              </select>
+              <button type="button" id="manage-role-btn" class="admin-btn admin-btn-secondary admin-btn-sm">Change Role…</button>
+            </div>
+            <span class="block text-[10px] text-[#64748b] mt-1">The Admin role cannot be granted here.</span>
+          </div>
+          <div>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-2">Account Status</span>
+            <div id="manage-status-buttons" class="flex flex-wrap gap-2"></div>
+          </div>
+          <div>
+            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-2">Research Pod</span>
+            <div id="manage-pod-body" class="flex flex-wrap items-center gap-2"></div>
           </div>
         </div>
       </div>
@@ -690,166 +591,10 @@
     </div>
   </div>
 
-  <!-- Modal 3: Edit User Modal -->
-  <div id="edit-user-modal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
-    <div class="admin-modal max-w-lg">
-      <div class="admin-modal-header">
-        <h3 id="edit-modal-title" class="admin-modal-title">Edit User Information</h3>
-        <button type="button" class="close-modal-btn admin-btn-icon" data-modal="edit-user-modal" aria-label="Close modal">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-      <form id="edit-user-form" novalidate>
-        <input type="hidden" id="edit-user-id" />
-        <div class="admin-modal-body space-y-4">
-          <div>
-            <label for="edit-user-name" class="admin-label">Full Name <span class="text-blue-600">*</span></label>
-            <input type="text" id="edit-user-name" required maxlength="80" autocomplete="off" class="admin-input" />
-            <span id="edit-user-name-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
-          </div>
-          <div>
-            <label for="edit-user-email" class="admin-label">Institutional Email <span class="text-blue-600">*</span></label>
-            <input type="email" id="edit-user-email" required maxlength="120" autocomplete="off" class="admin-input" />
-            <span id="edit-user-email-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label for="edit-user-usn" class="admin-label">USN / Employee ID</label>
-              <input type="text" id="edit-user-usn" maxlength="30" autocomplete="off" class="admin-input uppercase" />
-              <span id="edit-user-usn-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
-            </div>
-            <div>
-              <label for="edit-user-dept" class="admin-label">Department</label>
-              <input type="text" id="edit-user-dept" maxlength="80" class="admin-input" />
-            </div>
-            <div>
-              <label for="edit-user-pod" class="admin-label">Research Pod</label>
-              <select id="edit-user-pod" class="admin-select">
-                <option value="All Pods / Cross-Lab">All Pods / Cross-Lab</option>
-                <option value="Pod 01: Regional NLP">Pod 01: Regional NLP</option>
-                <option value="Pod 02: Edge AI & Vision">Pod 02: Edge AI & Vision</option>
-                <option value="Pod 03: Agentic AI">Pod 03: Agentic AI</option>
-                <option value="Pod 04: Healthcare & Bio-Signals">Pod 04: Healthcare & Bio-Signals</option>
-                <option value="Pod 05: Secure AI">Pod 05: Secure AI</option>
-                <option value="Pod 06: Systems & HPC">Pod 06: Systems & HPC</option>
-              </select>
-            </div>
-          </div>
-        </div>
-        <div class="admin-modal-footer">
-          <button type="button" class="close-modal-btn admin-btn admin-btn-secondary" data-modal="edit-user-modal">Cancel</button>
-          <button type="submit" class="admin-btn admin-btn-primary">Save Changes</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Modal 4: Change Role Modal -->
-  <div id="change-role-modal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="role-modal-title">
-    <div class="admin-modal max-w-lg">
-      <div class="admin-modal-header">
-        <h3 id="role-modal-title" class="admin-modal-title">Manage Role & Permissions</h3>
-        <button type="button" class="close-modal-btn admin-btn-icon" data-modal="change-role-modal" aria-label="Close modal">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-      <form id="change-role-form">
-        <input type="hidden" id="change-role-user-id" />
-        <div class="admin-modal-body space-y-4">
-          <!-- Governance Warning -->
-          <div class="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
-            <span class="font-bold font-mono">Demo only:</span> Role changes are not protected by backend authorization. Real permission enforcement will be implemented through the shared backend.
-          </div>
-
-          <!-- Blocked-action explanation -->
-          <div id="role-modal-error" class="hidden p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 text-[11px] text-red-700 dark:text-red-300 leading-relaxed" role="alert"></div>
-
-          <div>
-            <span class="text-xs text-[#64748b] block mb-1">Target Account</span>
-            <div id="role-modal-user-name" class="font-semibold text-sm text-[#091124] dark:text-white">--</div>
-            <div id="role-modal-user-email" class="text-xs font-mono text-[#64748b]">--</div>
-          </div>
-
-          <!-- Role Options List -->
-          <div>
-            <span class="admin-label mb-2 block" id="role-radiogroup-label">Select Assigned Role</span>
-            <div class="space-y-2" role="radiogroup" aria-labelledby="role-radiogroup-label">
-              <label class="flex items-center gap-3 p-2.5 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] hover:bg-[#f1f5f9] dark:hover:bg-[#111a2e] cursor-pointer transition">
-                <input type="radio" name="assigned_role" value="Student" class="text-blue-600 focus:ring-blue-500" />
-                <span class="text-xs font-medium flex-1">Student <span class="text-[#64748b] font-normal block text-[11px]">Undergraduate applicant & public artifacts viewer</span></span>
-              </label>
-              <label class="flex items-center gap-3 p-2.5 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] hover:bg-[#f1f5f9] dark:hover:bg-[#111a2e] cursor-pointer transition">
-                <input type="radio" name="assigned_role" value="Scholar" class="text-blue-600 focus:ring-blue-500" />
-                <span class="text-xs font-medium flex-1">Scholar <span class="text-[#64748b] font-normal block text-[11px]">Active squad researcher, project contributor</span></span>
-              </label>
-              <label class="flex items-center gap-3 p-2.5 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] hover:bg-[#f1f5f9] dark:hover:bg-[#111a2e] cursor-pointer transition">
-                <input type="radio" name="assigned_role" value="Pod Lead" class="text-blue-600 focus:ring-blue-500" />
-                <span class="text-xs font-medium flex-1">Pod Lead <span class="text-[#64748b] font-normal block text-[11px]">Senior researcher managing squad milestones & code merges</span></span>
-              </label>
-              <label class="flex items-center gap-3 p-2.5 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] hover:bg-[#f1f5f9] dark:hover:bg-[#111a2e] cursor-pointer transition">
-                <input type="radio" name="assigned_role" value="Faculty" class="text-blue-600 focus:ring-blue-500" />
-                <span class="text-xs font-medium flex-1">Faculty <span class="text-[#64748b] font-normal block text-[11px]">Academic director, admissions evaluation & paper review</span></span>
-              </label>
-              <label class="flex items-center gap-3 p-2.5 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] hover:bg-[#f1f5f9] dark:hover:bg-[#111a2e] cursor-pointer transition">
-                <input type="radio" name="assigned_role" value="Admin" class="text-blue-600 focus:ring-blue-500" />
-                <span class="text-xs font-medium flex-1">Admin <span class="text-[#64748b] font-normal block text-[11px]">Complete platform authority, user governance & system settings</span></span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Dynamic Role Permissions Preview -->
-          <div class="pt-3 border-t border-[#e2e8f0] dark:border-[#1e293b]">
-            <span class="text-[#64748b] font-mono uppercase text-[10px] block mb-1.5">Permissions Granted Under Selection</span>
-            <div id="role-preview-permissions" class="flex flex-wrap gap-1 font-mono text-[10px]">
-              <!-- Dynamically populated -->
-            </div>
-          </div>
-        </div>
-        <div class="admin-modal-footer">
-          <button type="button" class="close-modal-btn admin-btn admin-btn-secondary" data-modal="change-role-modal">Cancel</button>
-          <button type="submit" class="admin-btn admin-btn-primary">Update Role</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Modal 5: Status Change (Activate/Deactivate) Confirmation Modal -->
-  <div id="status-confirm-modal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="status-modal-title">
-    <div class="admin-modal max-w-md">
-      <div class="admin-modal-header">
-        <h3 id="status-modal-title" class="admin-modal-title">Confirm Status Change</h3>
-        <button type="button" class="close-modal-btn admin-btn-icon" data-modal="status-confirm-modal" aria-label="Close modal">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-      <div class="admin-modal-body space-y-3">
-        <p id="status-modal-message" class="text-xs leading-relaxed text-[#334155] dark:text-[#94a3b8]">
-          Are you sure you want to change this user's account status?
-        </p>
-        <div id="status-modal-error" class="hidden p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 text-[11px] text-red-700 dark:text-red-300 leading-relaxed" role="alert"></div>
-        <div class="p-3 rounded-lg bg-[#f1f5f9] dark:bg-[#111a2e] text-[11px] font-mono text-[#64748b]">
-          Demo only: accounts are never deleted here. Status changes are temporary, in-memory and not backed by real authorization.
-        </div>
-      </div>
-      <div class="admin-modal-footer">
-        <button type="button" class="close-modal-btn admin-btn admin-btn-secondary" data-modal="status-confirm-modal">Cancel</button>
-        <button type="button" id="confirm-status-btn" class="admin-btn admin-btn-primary">Confirm</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Scripts -->
+  <script src="../assets/js/auth/runtime-config.js"></script>
   <script type="module" src="../assets/js/auth/auth-service.js"></script>
-  <script src="../assets/js/admin/admin-config.js"></script>
-  <script src="../assets/js/admin/admin-mock-data.js"></script>
   <script src="../assets/js/admin/admin-layout.js"></script>
-  <script src="../assets/js/admin/users.js"></script>
+  <script type="module" src="../assets/js/admin/users.js"></script>
 </body>
 </html>
 

@@ -135,6 +135,7 @@ def provision(repo: ProvisioningRepository, gateway: AuthAdminGateway, user: Cur
         raise ProvisioningNotConfigured()
 
     actor = user.account.account_id
+    already_accepted = False
     run = _Run(repo, gateway, actor, repo.begin(actor_account_id=actor, application_id=application_id, role=role))
     previously_completed = run.state["status"] == "completed"
     try:
@@ -154,6 +155,12 @@ def provision(repo: ProvisioningRepository, gateway: AuthAdminGateway, user: Cur
         if invitation != "sent" or resend_invitation:
             try:
                 gateway.invite_user(email, redirect_url)
+            except AuthEmailExists:
+                # Supabase refuses to invite a CONFIRMED identity: the applicant
+                # already accepted an earlier invitation. Nothing to resend and
+                # not a delivery failure (Phase 7B.7C).
+                already_accepted = True
+                run.outcome("release")
             except AuthGatewayError as exc:
                 run.outcome("invitation_failed", exc.code)
             else:
@@ -171,7 +178,9 @@ def provision(repo: ProvisioningRepository, gateway: AuthAdminGateway, user: Cur
             run.safe_outcome("release")
 
     data = _status_response(application_id, run.state)
-    if data["invitation_status"] == "sent":
+    if already_accepted:
+        message = "Invitation already accepted: the applicant has set a password. No new invitation was sent."
+    elif data["invitation_status"] == "sent":
         message = ("Invitation re-sent." if previously_completed else
                    "Account created (pending activation) and invitation sent.")
     else:

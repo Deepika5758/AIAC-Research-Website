@@ -12,6 +12,21 @@ import threading
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 BASE_URI = REPO_ROOT.as_uri()
+SITE_EXCLUDE_DIRS = {"backend", "docs", "tests", ".git", ".agent", "node_modules", "scripts", ".claude"}
+
+
+def copy_site(dest):
+    """Copy the static site WITHOUT the git-ignored runtime-config.js (real
+    project config must never be used by automated tests)."""
+    dest = pathlib.Path(dest)
+
+    def ignore(directory, names):
+        top = pathlib.Path(directory).resolve() == REPO_ROOT
+        return {n for n in names if (top and n in SITE_EXCLUDE_DIRS) or n == "runtime-config.js"
+                or n.endswith((".zip", ".png", ".jpg", ".jpeg", ".webp"))}
+
+    shutil.copytree(REPO_ROOT, dest, ignore=ignore)
+    return dest
 
 DEFAULT_BROWSER_CANDIDATES = [
     os.environ.get('AIAC_TEST_BROWSER', ''),
@@ -139,109 +154,17 @@ const EXPECTED_NAV = [
       f.remove();
     }}
 
-    // 5. Existing Admin Dashboard & User Management regression checks + sidebar Applications link
-    {{
-      const dash = await loadFrame(BASE + '/admin/index.html', 1280);
-      assert(dash.errors.length === 0, 'admin dashboard: zero errors', JSON.stringify(dash.errors));
-      assert(!!dash.d.querySelector('#admin-sidebar a[href="applications.html"]'), 'admin dashboard sidebar: Applications link present');
-      assert(!!dash.d.querySelector('#quick-actions a[href="applications.html"]'), 'admin dashboard quick action: Applications link active');
-      dash.f.remove();
-
-      const users = await loadFrame(BASE + '/admin/users.html', 1280);
-      assert(users.errors.length === 0, 'admin users: zero errors', JSON.stringify(users.errors));
-      assert(!!users.d.querySelector('#admin-sidebar a[href="applications.html"]'), 'admin users sidebar: Applications link present');
-      assert(users.d.querySelectorAll('#users-table-body tr').length > 0, 'admin users: table rendered');
-      users.d.querySelector('a[href="#logout"]').click();
-      await new Promise(r => setTimeout(r, 700));
-      assert(users.w.location.pathname.endsWith('/auth/login.html'), 'admin logout redirects to login.html');
-      users.f.remove();
-    }}
-
-    // 6. Admin Application Management UI (admin/applications.html) desktop & mobile
-    {{
-      const apps = await loadFrame(BASE + '/admin/applications.html', 1280);
-      assert(apps.errors.length === 0, 'admin applications desktop: zero errors', JSON.stringify(apps.errors));
-      const d = apps.d;
-      const w = apps.w;
-
-      assert(/Demo Mode Active/i.test(d.getElementById('applications-demo-notice').textContent), 'applications: prominent Demo Mode notice present');
-      assert(d.getElementById('stat-total-apps').textContent === '13', 'applications: total count = 13');
-      assert(d.getElementById('stat-submitted-apps').textContent === '3', 'applications: Submitted count = 3');
-      assert(d.getElementById('stat-under-review-apps').textContent === '2', 'applications: Under Review count = 2');
-      assert(d.getElementById('stat-shortlisted-apps').textContent === '2', 'applications: Shortlisted count = 2');
-      assert(d.getElementById('stat-approved-apps').textContent === '4', 'applications: Approved count = 4');
-      assert(d.getElementById('stat-rejected-apps').textContent === '2', 'applications: Rejected count = 2');
-      assert(d.querySelectorAll('#applications-table-body tr').length === 6, 'applications: pagination page 1 renders 6 rows');
-
-      // Pagination page 3 check (1 remaining record)
-      const page3Btn = [...d.querySelectorAll('#pagination-controls button')].find(b => b.textContent.trim() === '3');
-      assert(!!page3Btn, 'applications: page 3 button present');
-      page3Btn.click();
-      assert(d.querySelectorAll('#applications-table-body tr').length === 1, 'applications: page 3 renders 1 record');
-
-      // Search & status separation: Approved app still Not provisioned
-      const searchInput = d.getElementById('app-search-input');
-      searchInput.value = 'AIAC-2026-0104';
-      searchInput.dispatchEvent(new w.Event('input', {{ bubbles: true }}));
-      const rowText = d.getElementById('applications-table-body').textContent;
-      assert(/Diya R\\. Nair/.test(rowText) && /Approved/.test(rowText) && /Not provisioned/.test(rowText), 'applications: Approved application displays separate Not provisioned account status');
-
-      // Filter Shortlisted + Research Applicant -> Not provisioned
-      d.getElementById('clear-filters-btn').click();
-      d.getElementById('category-filter').value = 'Research Applicant';
-      d.getElementById('category-filter').dispatchEvent(new w.Event('change', {{ bubbles: true }}));
-      d.getElementById('status-filter').value = 'Shortlisted';
-      d.getElementById('status-filter').dispatchEvent(new w.Event('change', {{ bubbles: true }}));
-      const shortText = d.getElementById('applications-table-body').textContent;
-      assert(/Rohan M\\. Shetty/.test(shortText) && /Shortlisted/.test(shortText) && /Not provisioned/.test(shortText), 'applications: Shortlisted does not create or provision account');
-
-      // Sort check
-      d.getElementById('clear-filters-btn').click();
-      d.getElementById('sort-select').value = 'name-asc';
-      d.getElementById('sort-select').dispatchEvent(new w.Event('change', {{ bubbles: true }}));
-      assert(/Aarav N\\. Kulkarni/.test(d.querySelector('#applications-table-body tr').textContent), 'applications: sorting A-Z works');
-
-      // Empty state check
-      searchInput.value = 'no-such-applicant-xyz';
-      searchInput.dispatchEvent(new w.Event('input', {{ bubbles: true }}));
-      assert(!d.getElementById('applications-empty-state').classList.contains('hidden'), 'applications: empty state shown for unmatched search');
-      d.getElementById('empty-reset-btn').click();
-      assert(d.getElementById('applications-empty-state').classList.contains('hidden') && d.querySelectorAll('#applications-table-body tr').length === 6, 'applications: clear filters restores queue');
-
-      // Loading and Error state checks
-      w.AIAC_APPLICATIONS_UI.setLoadingPreview(true);
-      assert(!d.getElementById('applications-loading-state').classList.contains('hidden'), 'applications: loading state renders');
-      w.AIAC_APPLICATIONS_UI.setErrorPreview('Simulated fixture load error');
-      assert(!d.getElementById('applications-error-state').classList.contains('hidden'), 'applications: error state renders');
-      d.getElementById('retry-load-btn').click();
-      await new Promise(r => setTimeout(r, 150));
-      assert(d.getElementById('applications-error-state').classList.contains('hidden') && d.querySelectorAll('#applications-table-body tr').length === 6, 'applications: retry recovers queue');
-
-      // View modal details & disabled Admin approval confirmation dialog
-      d.querySelector('#applications-table-body button[data-action="view"]').click();
-      assert(d.getElementById('view-application-modal').classList.contains('open'), 'applications: details modal opens');
-      assert(!!d.querySelector('#view-app-github a[href^="https://"]'), 'applications: safe https GitHub URL rendered');
-      d.querySelector('#view-app-action-buttons button[data-action="approve"]').click();
-      assert(d.getElementById('application-action-modal').classList.contains('open'), 'applications: approval confirmation dialog opens');
-      const disabledSubmit = d.getElementById('action-submit-disabled-btn');
-      assert(disabledSubmit.disabled === true && /Backend Integration Pending/i.test(disabledSubmit.textContent), 'applications: real approval submission disabled with pending-backend notice');
-      d.getElementById('application-action-form').dispatchEvent(new w.Event('submit', {{ bubbles: true, cancelable: true }}));
-      assert(d.getElementById('stat-approved-apps').textContent === '4', 'applications: submitting disabled dialog does not mutate status counts');
-      d.querySelector('#application-action-modal .close-modal-btn').click();
-
-      // Role perspective preview: Faculty locks Admin-only Final Approve / Reject controls
-      d.getElementById('role-perspective-select').value = 'faculty';
-      d.getElementById('role-perspective-select').dispatchEvent(new w.Event('change', {{ bubbles: true }}));
-      assert(d.getElementById('stat-total-apps').textContent === '3', 'applications: faculty scope filters to Pod 01 (3 records)');
-      d.querySelector('#applications-table-body button[data-action="view"]').click();
-      assert(d.querySelector('#view-app-action-buttons button[data-action="approve"]').disabled === true, 'applications: Admin-only Final Approve locked in Faculty preview');
-      apps.f.remove();
-
-      // Mobile viewport check
-      const appsMob = await loadFrame(BASE + '/admin/applications.html', 390);
-      assert(appsMob.errors.length === 0, 'admin applications mobile: zero errors', JSON.stringify(appsMob.errors));
-      assert(appsMob.d.querySelectorAll('#applications-card-list li').length === 6, 'applications mobile: renders mobile application cards');
-      appsMob.f.remove();
+    // 5. Admin pages fail closed without a verified Admin session (Phase 7B.6).
+    //    Live-data behaviour is covered by run_integration_tests.py.
+    for (const page of ['index.html', 'applications.html', 'users.html']) {{
+      const adm = await loadFrame(BASE + '/admin/' + page, 1280);
+      await new Promise(r => setTimeout(r, 600));
+      const doc = adm.f.contentDocument;
+      const locked = doc.documentElement.classList.contains('aiac-auth-pending') || adm.f.contentWindow.location.pathname.endsWith('/auth/login.html');
+      assert(locked, 'admin ' + page + ': content locked without a verified Admin session');
+      assert(!/fictional|MOCK DATA MODE|DEMO MODE/i.test(doc.body ? doc.body.textContent : ''), 'admin ' + page + ': no mock/demo data');
+      assert(!!doc.querySelector('#admin-sidebar a[href="applications.html"]') || adm.f.contentWindow.location.pathname.endsWith('/auth/login.html'), 'admin ' + page + ': sidebar Applications link present');
+      adm.f.remove();
     }}
   }} catch (e) {{
     results.push('FAIL EXCEPTION :: ' + e.message + ' ' + e.stack);
@@ -266,6 +189,7 @@ function ok(c, l, e) {{ lines.push((c ? 'PASS ' : 'FAIL ') + l + (e ? ' :: ' + e
 let signUpCalls = 0;
 const mockState = {{ session: {{ access_token: 'restored-jwt', expires_at: Math.floor(Date.now()/1000)+3600, user: {{ id: 'u-restored', email: 'restored@bmsit.in' }} }}, listeners: [] }};
 window.AIAC_SUPABASE_CONFIG = {{ url: 'https://demo-project.supabase.co', anonKey: 'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig' }};
+window.AIAC_API_BASE = 'http://api.invalid';
 window.__AIAC_SUPABASE_SDK__ = {{
   createClient() {{
     return {{
@@ -325,9 +249,9 @@ document.getElementById('login-password').value = 'GoodPass1!';
 document.getElementById('login-form').dispatchEvent(new Event('submit', {{ bubbles: true, cancelable: true }}));
 await sleep(100);
 ok(!document.getElementById('auth-session-panel').classList.contains('hidden') && document.getElementById('auth-session-email').textContent === 'member@bmsit.in', 'valid login updates session panel');
-ok(/not connected yet/i.test(document.getElementById('auth-alert').textContent), 'valid login does not claim approval/role');
+ok(/mock/.test(location.pathname) && !/Admin/.test(document.getElementById('auth-session-panel').textContent.replace('Admin Portal', '')), 'valid Supabase login without backend verification grants no portal access or role');
 ok(document.getElementById('login-password').value === '', 'login clears password input');
-ok(Object.keys(localStorage).length === 0 && Object.keys(sessionStorage).length === 0, 'no manual tokens/passwords/roles stored in browser storage');
+ok(Object.keys(localStorage).every(k => k === 'aiac_remember_session') && Object.keys(sessionStorage).length === 0, 'no manual tokens/passwords/roles stored in browser storage');
 
 ok(document.getElementById('register-submit-btn').disabled === true, 'legacy register form guard disables submit button');
 document.getElementById('register-form').dispatchEvent(new Event('submit', {{ bubbles: true, cancelable: true }}));
@@ -340,7 +264,7 @@ document.getElementById('subout').textContent = lines.join('\\n');
 """
 
 
-def run_browser(browser_exe, extra_args, use_http=False):
+def run_browser(browser_exe, extra_args, use_http=False, timeout=45):
     profile = tempfile.mkdtemp(prefix='aiac-browser-')
     try:
         cmd = [
@@ -355,7 +279,7 @@ def run_browser(browser_exe, extra_args, use_http=False):
         if not use_http:
             cmd.append('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1')
         cmd.extend(extra_args)
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     finally:
         shutil.rmtree(profile, ignore_errors=True)
 
@@ -370,6 +294,7 @@ def main():
     temp_dir = pathlib.Path(tempfile.mkdtemp(prefix='aiac-test-suite-'))
     httpd = None
     try:
+        site_dir = copy_site(temp_dir / 'site')
         if args.http:
             runner_box = {'runner': '', 'mock': ''}
 
@@ -390,7 +315,7 @@ def main():
                 def log_message(self, format, *fmt_args):
                     pass
 
-            handler = functools.partial(Handler, directory=str(REPO_ROOT))
+            handler = functools.partial(Handler, directory=str(site_dir))
             httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
             port = httpd.server_address[1]
             threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -402,9 +327,9 @@ def main():
         else:
             mock_path = temp_dir / 'auth_mock_test.html'
             runner_path = temp_dir / 'runner.html'
-            mock_path.write_text(build_mock_html(BASE_URI), encoding='utf-8')
-            runner_path.write_text(build_runner_html(BASE_URI, mock_path.as_uri()), encoding='utf-8')
-            base_ref = BASE_URI
+            mock_path.write_text(build_mock_html(site_dir.as_uri()), encoding='utf-8')
+            runner_path.write_text(build_runner_html(site_dir.as_uri(), mock_path.as_uri()), encoding='utf-8')
+            base_ref = site_dir.as_uri()
             runner_ref = runner_path.as_uri()
 
         proc = run_browser(browser_exe, ['--virtual-time-budget=15000', '--dump-dom', runner_ref], use_http=args.http)

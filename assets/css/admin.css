@@ -1650,3 +1650,96 @@
     align-items: flex-start;
   }
 }
+
+/* ==========================================================================
+   Phase 7B.6 - Live integration: access gate, guard panel, live indicator
+   ========================================================================== */
+
+/* Admin pages start with <html class="aiac-auth-pending">: content stays hidden
+   until GET /api/v1/auth/me confirms an active Admin (session-guard.js). */
+html.aiac-auth-pending .admin-shell { visibility: hidden; }
+html.aiac-auth-pending body::after {
+  content: 'Verifying your session…';
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--admin-font-mono);
+  font-size: 0.75rem;
+  color: var(--admin-text-muted);
+}
+
+.aiac-guard-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  background-color: var(--admin-bg-page);
+}
+html.aiac-auth-pending body:has(.aiac-guard-panel)::after { content: none; }
+.aiac-guard-box {
+  max-width: 28rem;
+  width: 100%;
+  padding: 1.5rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--admin-border-hairline);
+  background-color: var(--admin-bg-surface);
+  box-shadow: var(--admin-shadow-lg);
+}
+.aiac-guard-box h2 { font-size: 0.95rem; font-weight: 600; color: var(--admin-text-main); margin-bottom: 0.5rem; }
+.aiac-guard-box p { font-size: 0.75rem; line-height: 1.6; color: var(--admin-text-muted); margin-bottom: 1rem; }
+.aiac-guard-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+
+.admin-live-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 9999px;
+  font-family: var(--admin-font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.04em;
+  color: #059669;
+  background-color: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+.dark .admin-live-indicator { color: #34d399; }
+@media (max-width: 640px) { .admin-live-indicator { display: none; } }
+
+.admin-badge-info {
+  background-color: rgba(59, 130, 246, 0.1);
+  color: #2563eb;
+  border-color: rgba(59, 130, 246, 0.2);
+}
+.dark .admin-badge-info { background-color: rgba(59, 130, 246, 0.18); color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); }
+.admin-badge-indigo {
+  background-color: rgba(99, 102, 241, 0.1);
+  color: #4f46e5;
+  border-color: rgba(99, 102, 241, 0.2);
+}
+.dark .admin-badge-indigo { background-color: rgba(99, 102, 241, 0.18); color: #a5b4fc; border-color: rgba(99, 102, 241, 0.35); }
+
+.admin-inline-error {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.6875rem;
+  line-height: 1.6;
+  background-color: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  color: #b91c1c;
+}
+.dark .admin-inline-error { color: #fca5a5; }
+.admin-inline-note {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.6875rem;
+  line-height: 1.6;
+  background-color: rgba(59, 130, 246, 0.06);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  color: var(--admin-text-main);
+}
+.admin-toast-error { border-color: rgba(239, 68, 68, 0.45) !important; }

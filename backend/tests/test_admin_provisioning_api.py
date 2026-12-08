@@ -361,3 +361,27 @@ class TestSupabaseGatewayContract(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestProvisioningConfigEndpoint(ProvisioningTestBase):
+    """GET /api/v1/admin/provisioning/config (Phase 7B.6): boolean only, Admin-only."""
+
+    URL = "/api/v1/admin/provisioning/config"
+
+    def test_enabled_when_redirect_configured(self):
+        r = self.client.get(self.URL, headers=self.admin)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {"provisioning_enabled": True})
+        self.assertEqual(r.headers.get("cache-control"), "no-store")
+        self.assertNotIn("example.invalid", r.text)
+
+    def test_disabled_when_redirect_missing(self):
+        self.redirect = None
+        r = self.client.get(self.URL, headers=self.admin)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {"provisioning_enabled": False})
+
+    def test_admin_only(self):
+        self.assertEqual(self.client.get(self.URL).status_code, 401)
+        for role in ("faculty", "pod_lead", "scholar", "student"):
+            self.assertEqual(self.client.get(self.URL, headers=self.user(role)).status_code, 403, role)

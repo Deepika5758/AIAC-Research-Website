@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Accept Invitation — AIAC Research Centre</title>
+  <meta name="referrer" content="no-referrer" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Geist & Geist Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Core Stylesheets -->
+  <link rel="stylesheet" href="../assets/css/site.css">
+  <link rel="stylesheet" href="../assets/css/admin.css">
+
+  <!-- Zero-FOUC Theme Initializer -->
+  <script src="../assets/js/theme.js"></script>
+</head>
+<body class="bg-[#f8fafc] text-[#334155] dark:bg-[#060913] dark:text-[#94a3b8] antialiased min-h-screen flex flex-col justify-between selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-black">
+
+  <!-- Background Grids & Ambient Lighting -->
+  <div class="fixed inset-0 bg-grid-pattern pointer-events-none -z-20"></div>
+  <div class="fixed inset-0 glow-radial pointer-events-none -z-10"></div>
+
+  <!-- Top Institutional Bar & Navigation -->
+  <header class="border-b border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc]/90 dark:bg-[#060913]/90 backdrop-blur-xl sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+      <!-- Brand Logo Link back to home -->
+      <a href="../index.html" class="flex items-center gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded p-1">
+        <div class="w-5 h-5 bg-[#091124] dark:bg-white rounded-sm flex items-center justify-center text-white dark:text-black font-bold text-xs tracking-tighter">
+          ▲
+        </div>
+        <span class="text-sm font-semibold tracking-tight text-[#091124] dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition">
+          AIAC <span class="text-[#64748b] dark:text-[#64748b] font-normal font-mono text-xs">/ LAB</span>
+        </span>
+      </a>
+
+      <!-- Right Action Items -->
+      <div class="flex items-center gap-3">
+        <!-- Theme Toggle Button -->
+        <button id="theme-toggle" data-theme-toggle class="admin-btn-icon" aria-label="Toggle theme" title="Toggle theme (Light/Dark)">
+          <svg class="theme-icon-dark w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+          </svg>
+          <svg class="theme-icon-light hidden w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 9h1m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+          </svg>
+        </button>
+
+        <!-- Back to Public Site Link -->
+        <a href="../index.html" class="inline-flex items-center gap-1.5 text-xs font-mono font-medium text-[#091124] dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition">
+          <span>Public Website</span>
+          <span>→</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Invitation Acceptance & Password Setup -->
+  <main class="flex-1 flex items-center justify-center px-4 sm:px-6 py-12">
+    <div class="max-w-md w-full">
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center gap-2 text-[11px] font-mono text-blue-600 dark:text-blue-400 uppercase tracking-widest bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/50 px-3 py-1 rounded-full mb-3">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span>INSTITUTIONAL INVITATION</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#091124] dark:text-white">
+          Set Up Your Account
+        </h1>
+        <p class="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1.5 max-w-sm mx-auto leading-relaxed">
+          Your AIAC application was approved. Choose a password to finish setting up your institutional account.
+        </p>
+      </div>
+
+      <div class="auth-card p-6 sm:p-8">
+        <div id="invite-status" class="mb-5 p-3.5 rounded-lg text-xs leading-relaxed bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-900/60" role="status" aria-live="polite">
+          Checking your invitation link…
+        </div>
+
+        <form id="invite-form" novalidate class="space-y-5 hidden">
+          <div>
+            <span class="admin-label">Invited email</span>
+            <div id="invite-email" class="text-xs font-mono font-semibold text-[#091124] dark:text-white">--</div>
+          </div>
+          <div>
+            <label for="invite-password" class="admin-label">New password <span class="text-blue-600 dark:text-blue-400">*</span></label>
+            <div class="relative flex items-center">
+              <input type="password" id="invite-password" autocomplete="new-password" required minlength="10" maxlength="72" class="admin-input pr-10" placeholder="At least 10 characters" />
+              <button type="button" data-toggle-target="invite-password" class="absolute right-2 text-[#64748b] dark:text-[#94a3b8] hover:text-[#091124] dark:hover:text-white p-1 rounded transition focus:outline-none" aria-label="Show password" title="Show password">
+                <svg class="icon-eye w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                <svg class="icon-eye-off hidden w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+              </button>
+            </div>
+            <span class="block text-[10px] text-[#64748b] dark:text-[#94a3b8] mt-1">At least 10 characters, including a letter and a number.</span>
+            <span id="invite-password-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
+          </div>
+          <div>
+            <label for="invite-password-confirm" class="admin-label">Confirm password <span class="text-blue-600 dark:text-blue-400">*</span></label>
+            <div class="relative flex items-center">
+              <input type="password" id="invite-password-confirm" autocomplete="new-password" required maxlength="72" class="admin-input pr-10" placeholder="Repeat the password" />
+              <button type="button" data-toggle-target="invite-password-confirm" class="absolute right-2 text-[#64748b] dark:text-[#94a3b8] hover:text-[#091124] dark:hover:text-white p-1 rounded transition focus:outline-none" aria-label="Show password" title="Show password">
+                <svg class="icon-eye w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                <svg class="icon-eye-off hidden w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+              </button>
+            </div>
+            <span id="invite-password-confirm-error" class="hidden text-[11px] text-red-500 font-mono mt-1 block"></span>
+          </div>
+          <button type="submit" id="invite-submit-btn" class="admin-btn admin-btn-primary w-full py-2.5 text-xs font-mono font-semibold uppercase tracking-wider">
+            <span>Set Password →</span>
+          </button>
+        </form>
+
+        <div id="invite-done" class="hidden pt-1 flex items-center justify-end gap-2">
+          <a id="invite-continue-link" href="login.html" class="admin-btn admin-btn-primary admin-btn-sm font-mono text-[11px]">Go to Member Login →</a>
+        </div>
+
+        <div class="mt-6 pt-5 border-t border-[#e2e8f0] dark:border-[#1e293b] text-center">
+          <p class="text-[11px] text-[#64748b] dark:text-[#94a3b8] leading-relaxed">
+            Invitations are sent only to approved applicants. New accounts stay <span class="font-mono">pending</span> until an AIAC Administrator activates them.
+          </p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Institutional Footer -->
+  <footer class="border-t border-[#e2e8f0] dark:border-[#1e293b] py-6 text-xs font-mono text-[#64748b] dark:text-[#64748b]">
+    <div class="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
+      <div>AIAC RESEARCH CENTRE · CSE DIVISION 2 · AUTHENTICATION GATEWAY</div>
+      <div class="flex items-center gap-4 text-[11px]">
+        <a href="../reproducibility.html" class="hover:underline">Security Standards</a>
+        <a href="../intake.html" class="hover:underline">Admissions Criteria</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Public runtime config (git-ignored; generated from backend/.env) + Invitation Controller -->
+  <script src="../assets/js/auth/runtime-config.js"></script>
+  <script type="module" src="../assets/js/auth/accept-invite.js"></script>
+</body>
+</html>
+

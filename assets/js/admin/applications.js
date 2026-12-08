@@ -1,849 +1,504 @@
 /**
  * ============================================================================
- * AIAC Research Centre - Application Management Controller
- * Member 2 Module: Application Queue, Details & Review Workflow UI (Demo Mode)
+ * AIAC Admin - Application Management (Phase 7B.6, live backend)
  * ============================================================================
+ * Endpoints (all authorized server-side; Admin-only in this release):
+ *   GET   /api/v1/admin/applications            list + summary (server filters)
+ *   GET   /api/v1/admin/applications/{id}       detail + review history
+ *   POST  /api/v1/admin/applications/{id}/review       (Idempotency-Key)
+ *   PATCH /api/v1/admin/applications/{id}/status       (Idempotency-Key)
+ *   GET   /api/v1/admin/applications/{id}/provisioning
+ *   POST  /api/v1/admin/applications/{id}/provision    (only when configured)
+ *   GET   /api/v1/admin/provisioning/config            (enabled flag only)
  *
- * ARCHITECTURAL BOUNDARIES:
- * 1. API communication (`ApplicationsApiAdapter`) is kept strictly separate from
- *    DOM rendering (`renderApplicationsPage`, modal builders).
- * 2. In Demo Mode (`AIAC_ADMIN_CONFIG.USE_MOCK !== false` or missing backend),
- *    all records are read-only fictional fixtures from `AIAC_MOCK_DATA.getDetailedApplications()`.
- * 3. Application status (`Submitted`, `Under Review`, `Shortlisted`, `Approved`,
- *    `Rejected`) is kept strictly separate from account provisioning status
- *    (`Not provisioned`, `Active`, `Suspended`, `Inactive`).
- * 4. Shortlisting NEVER creates accounts; Admin approval NEVER implies automatic
- *    account provisioning or Supabase Auth user creation.
- * 5. No backend mutation is implemented here. Review / approval confirmation
- *    dialogs stay disabled with explicit pending-backend notices.
- * 6. The UI Role Preview selector (`admin`, `faculty`, `pod_lead`) previews
- *    permission matrix visibility only; it is NEVER authorization and never
- *    writes roles or permissions to `localStorage`/`sessionStorage`.
+ * Approval and provisioning stay separate. The UI offers only the transitions
+ * the backend allows; the backend re-checks every transition anyway.
  * ============================================================================
  */
 
-(function () {
-  'use strict';
+import { apiRequest, buildQuery, newIdempotencyKey } from '../auth/api-client.js';
+import { requireActiveAdmin, handleAuthFailure } from '../auth/session-guard.js';
+import {
+  escapeHtml, badge, APP_STATUS, PROVISIONING_STATUS, RECOMMENDATION_LABELS, CATEGORY_LABELS,
+  formatDate, safeHttpsUrl, setText, show, toast, openModal, closeModal, initModalDismissal,
+  confirmDialog, renderPagination, debounce, SEARCH_ALLOWED
+} from './admin-ui.js';
 
-  // ---------------------------------------------------------------------------
-  // 1. Future Backend Operations Mapping (Phase 7A Contract Alignment)
-  // ---------------------------------------------------------------------------
-  var PLANNED_OPERATIONS = {
-    LIST_APPLICATIONS: {
-      method: 'GET',
-      path: '/api/v1/admin/applications',
-      roles: ['admin', 'faculty', 'pod_lead'],
-      status: 'Planned in docs/phase7a/api-contracts.md (Not implemented yet)'
-    },
-    GET_APPLICATION_DETAIL: {
-      method: 'GET',
-      path: '/api/v1/admin/applications/{application_id}',
-      roles: ['admin', 'faculty', 'pod_lead'],
-      status: 'PENDING COORDINATION (detail route / payload confirmation with Member 1)'
-    },
-    REVIEW_APPLICATION: {
-      method: 'POST',
-      path: '/api/v1/admin/applications/{application_id}/review',
-      roles: ['admin', 'faculty', 'pod_lead'],
-      status: 'Planned in docs/phase7a/api-contracts.md (Not implemented yet)'
-    },
-    UPDATE_APPLICATION_STATUS: {
-      method: 'PATCH',
-      path: '/api/v1/admin/applications/{application_id}/status',
-      roles: ['admin'],
-      status: 'Planned in docs/phase7a/api-contracts.md (Admin final decision only)'
-    },
-    PROVISION_OR_INVITE_ACCOUNT: {
-      method: 'POST',
-      path: '/api/v1/admin/applications/{application_id}/provision (unconfirmed)',
-      roles: ['admin'],
-      status: 'PENDING COORDINATION (separate post-approval account provisioning & invite setup with Member 1)'
+const API = '/api/v1/admin/applications';
+const PAGE_SIZE = 10;
+
+// Allowed transitions (mirrors the database function; enforced server-side).
+const TRANSITIONS = {
+  submitted: ['under_review'],
+  under_review: ['shortlisted', 'approved', 'rejected'],
+  shortlisted: ['approved', 'rejected'],
+  approved: [],
+  rejected: []
+};
+
+const state = {
+  page: 1,
+  status: 'all',
+  category: 'all',
+  sort: 'date_desc',
+  search: '',
+  data: null,
+  current: null,
+  provisioningEnabled: null,
+  provisioning: null,
+  loadSeq: 0
+};
+
+const $ = (id) => document.getElementById(id);
+
+/* ------------------------------------------------------------ List view */
+function setListState(mode, message) {
+  show('applications-loading-state', mode === 'loading');
+  show('applications-error-state', mode === 'error');
+  show('applications-data-region', mode === 'data' || mode === 'empty');
+  show('applications-empty-state', mode === 'empty');
+  if (mode === 'error') $('applications-error-message').textContent = message || 'The application service could not be reached.';
+}
+
+function renderSummary(summary) {
+  setText('stat-total-apps', summary.total);
+  setText('stat-submitted-apps', summary.submitted);
+  setText('stat-under-review-apps', summary.under_review);
+  setText('stat-shortlisted-apps', summary.shortlisted);
+  setText('stat-approved-apps', summary.approved);
+  setText('stat-rejected-apps', summary.rejected);
+}
+
+function viewButton(app) {
+  return '<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-action="view" data-id="' +
+    escapeHtml(app.application_id) + '" aria-label="View application ' + escapeHtml(app.application_ref) + '">View</button>';
+}
+
+function renderRows(items) {
+  $('applications-table-body').innerHTML = items.map((app) =>
+    '<tr>' +
+      '<td class="font-mono text-xs">' + escapeHtml(app.application_ref) + '</td>' +
+      '<td><div class="font-semibold text-[var(--admin-text-main)]">' + escapeHtml(app.full_name) + '</div>' +
+        '<div class="text-[11px] font-mono text-[var(--admin-text-muted)] break-all">' + escapeHtml(app.college_email) + '</div></td>' +
+      '<td><div class="text-xs">' + escapeHtml(CATEGORY_LABELS[app.application_category] || app.application_category) + '</div>' +
+        '<div class="text-[11px] text-[var(--admin-text-muted)]">' + escapeHtml(app.intake_cycle) + '</div></td>' +
+      '<td>' + badge(APP_STATUS, app.status) + '</td>' +
+      '<td>' + badge(PROVISIONING_STATUS, app.provisioning_status) + '</td>' +
+      '<td class="hidden xl:table-cell font-mono text-xs">' + escapeHtml(formatDate(app.submitted_at)) + '</td>' +
+      '<td class="text-right">' + viewButton(app) + '</td>' +
+    '</tr>').join('');
+
+  $('applications-card-list').innerHTML = items.map((app) =>
+    '<li class="p-4 space-y-2">' +
+      '<div class="flex items-start justify-between gap-2"><div>' +
+        '<div class="font-semibold text-sm text-[var(--admin-text-main)]">' + escapeHtml(app.full_name) + '</div>' +
+        '<div class="text-[11px] font-mono text-[var(--admin-text-muted)]">' + escapeHtml(app.application_ref) + '</div></div>' +
+        badge(APP_STATUS, app.status) + '</div>' +
+      '<div class="text-[11px] font-mono text-[var(--admin-text-muted)] break-all">' + escapeHtml(app.college_email) + '</div>' +
+      '<div class="flex items-center justify-between gap-2">' + badge(PROVISIONING_STATUS, app.provisioning_status) + viewButton(app) + '</div>' +
+    '</li>').join('');
+}
+
+async function loadList() {
+  const seq = ++state.loadSeq;
+  setListState('loading');
+  $('pagination-info').textContent = 'Loading…';
+  const query = buildQuery({
+    page: state.page, page_size: PAGE_SIZE, status: state.status, category: state.category,
+    sort: state.sort, search: state.search
+  });
+  try {
+    const data = await apiRequest(API + query);
+    if (seq !== state.loadSeq) return;
+    state.data = data;
+    renderSummary(data.summary);
+    renderRows(data.items);
+    setListState(data.items.length ? 'data' : 'empty');
+    if (!data.items.length && state.page > 1 && data.total > 0) {
+      state.page = 1;
+      return loadList();
     }
-  };
+    renderPagination($('pagination-info'), $('pagination-controls'), data.page, data.page_size, data.total, (p) => {
+      state.page = p;
+      loadList();
+    });
+  } catch (err) {
+    if (seq !== state.loadSeq) return;
+    if (handleAuthFailure(err)) return;
+    setListState('error', err.message);
+    $('pagination-info').textContent = '';
+    $('pagination-controls').innerHTML = '';
+  }
+}
 
-  /**
-   * Data adapter boundary isolating future FastAPI calls from UI rendering.
-   * Currently serves only in-memory fictional demo data and fails closed on live/mutation calls.
-   */
-  var ApplicationsApiAdapter = {
-    fetchApplications: function () {
-      return new Promise(function (resolve, reject) {
-        if (typeof window.AIAC_MOCK_DATA === 'undefined' || typeof window.AIAC_MOCK_DATA.getDetailedApplications !== 'function') {
-          reject(new Error('AIAC_MOCK_DATA.getDetailedApplications() is unavailable.'));
-          return;
-        }
-        resolve({
-          mode: 'demo',
-          items: window.AIAC_MOCK_DATA.getDetailedApplications()
+/* ---------------------------------------------------------- Detail view */
+function actionButton(action, label, style) {
+  return '<button type="button" class="admin-btn admin-btn-sm ' + style + '" data-action="' + action + '">' + escapeHtml(label) + '</button>';
+}
+
+function renderActions(app) {
+  const box = $('view-app-action-buttons');
+  const next = TRANSITIONS[app.status] || [];
+  const parts = [];
+  if (app.status !== 'approved' && app.status !== 'rejected') parts.push(actionButton('review', 'Record Review', 'admin-btn-secondary'));
+  if (next.indexOf('under_review') !== -1) parts.push(actionButton('under_review', 'Move to Under Review', 'admin-btn-secondary'));
+  if (next.indexOf('shortlisted') !== -1) parts.push(actionButton('shortlisted', 'Shortlist', 'admin-btn-secondary'));
+  if (next.indexOf('approved') !== -1) parts.push(actionButton('approved', 'Approve', 'admin-btn-primary'));
+  if (next.indexOf('rejected') !== -1) parts.push(actionButton('rejected', 'Reject', 'admin-btn-danger'));
+  box.innerHTML = parts.length ? parts.join('') :
+    '<p class="text-[11px] text-[var(--admin-text-muted)]">This application has a final decision (' +
+    escapeHtml(APP_STATUS[app.status].label) + '); no further status changes are possible.</p>';
+  setText('view-app-scope-label', 'Admin · global scope');
+}
+
+function renderDetail(app) {
+  state.current = app;
+  setText('view-app-ref', app.application_ref + ' · ' + app.intake_cycle);
+  $('view-app-status-badge').innerHTML = badge(APP_STATUS, app.status);
+  $('view-app-account-badge').innerHTML = badge(PROVISIONING_STATUS, app.provisioning.status);
+  setText('view-app-assigned-role', app.account_id ? 'Linked institutional account' : 'No account');
+  setText('view-app-name', app.full_name);
+  setText('view-app-email', app.college_email);
+  setText('view-app-usn', app.usn);
+  setText('view-app-phone', app.phone);
+  setText('view-app-college', app.college);
+  setText('view-app-program', app.program + ' · ' + app.study_year);
+  setText('view-app-category', CATEGORY_LABELS[app.application_category] || app.application_category);
+  setText('view-app-pod', (app.target_pod_id ? 'Pod assigned' : 'No target pod') + ' · ' + app.intake_cycle);
+  setText('view-app-hours', app.weekly_hours);
+  const gh = safeHttpsUrl(app.github_url);
+  $('view-app-github').innerHTML = gh
+    ? '<a href="' + escapeHtml(gh) + '" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline break-all">' + escapeHtml(gh) + '</a>'
+    : escapeHtml(app.github_url || '—');
+  setText('view-app-eval-ack', app.evaluation_acknowledged ? 'Acknowledged' : 'Not acknowledged');
+  setText('view-app-submitted', formatDate(app.submitted_at, true));
+  setText('view-app-interest', app.research_interest);
+  setText('view-app-experience', app.experience);
+  setText('view-app-motivation', app.motivation);
+  setText('view-app-reviewer', app.review_recommendation
+    ? RECOMMENDATION_LABELS[app.review_recommendation] + ' · ' + formatDate(app.reviewed_at, true) : 'Not reviewed yet');
+  setText('view-app-decision', app.decided_at
+    ? APP_STATUS[app.status].label + ' · ' + formatDate(app.decided_at, true) + (app.decision_notes ? ' — ' + app.decision_notes : '')
+    : 'No final decision');
+  setText('view-app-review-notes', app.review_notes || 'No review notes.');
+  show('view-app-rejection-wrap', !!app.rejection_reason);
+  setText('view-app-rejection-reason', app.rejection_reason);
+
+  $('view-app-review-history').innerHTML = app.reviews.length ? app.reviews.map((r) =>
+    '<li class="p-2.5 rounded bg-[#f1f5f9] dark:bg-[#111a2e]"><div class="flex justify-between gap-2 text-[10px] font-mono text-[var(--admin-text-muted)]">' +
+      '<span>' + escapeHtml(RECOMMENDATION_LABELS[r.recommendation] || r.recommendation) + ' · ' + escapeHtml(r.reviewer_role) + '</span>' +
+      '<span>' + escapeHtml(formatDate(r.created_at, true)) + '</span></div>' +
+      '<p class="mt-1 text-[var(--admin-text-body)]">' + escapeHtml(r.notes) + '</p></li>').join('')
+    : '<li class="text-[11px] text-[var(--admin-text-muted)]">No reviews recorded.</li>';
+
+  renderActions(app);
+  renderProvisioning(app);
+}
+
+async function openDetail(id) {
+  openModal('view-application-modal');
+  setText('view-app-ref', 'Loading…');
+  $('view-app-action-buttons').innerHTML = '<span class="admin-spinner w-4 h-4" aria-hidden="true"></span>';
+  $('view-app-provisioning-body').textContent = '';
+  try {
+    const app = await apiRequest(API + '/' + encodeURIComponent(id));
+    renderDetail(app);
+  } catch (err) {
+    if (handleAuthFailure(err)) return;
+    setText('view-app-ref', 'Could not load application');
+    $('view-app-action-buttons').innerHTML = '<div class="admin-inline-error w-full" role="alert">' + escapeHtml(err.message) + '</div>';
+  }
+}
+
+async function refreshAfterMutation(id) {
+  await Promise.all([loadList(), openDetailQuiet(id)]);
+}
+
+async function openDetailQuiet(id) {
+  try {
+    renderDetail(await apiRequest(API + '/' + encodeURIComponent(id)));
+  } catch (err) {
+    handleAuthFailure(err);
+  }
+}
+
+/* --------------------------------------------------------------- Actions */
+function mutationError(err) {
+  if (handleAuthFailure(err)) return new Error('Session ended.');
+  if (err.code === 'STALE_STATUS' || err.code === 'APPLICATION_FINALIZED' || err.code === 'INVALID_TRANSITION') {
+    if (state.current) openDetailQuiet(state.current.application_id);
+    loadList();
+  }
+  return err;
+}
+
+function startReview() {
+  const app = state.current;
+  const key = newIdempotencyKey();
+  confirmDialog({
+    title: 'Record review · ' + app.application_ref,
+    message: app.status === 'submitted'
+      ? 'Recording a review on a submitted application moves it to Under Review. This does not decide the application.'
+      : 'Record an evaluation recommendation. This does not change the final decision.',
+    confirmLabel: 'Record Review',
+    fields: [
+      { id: 'review-recommendation', label: 'Recommendation', type: 'select', required: true, options: [
+        { value: 'recommend_approve', label: 'Recommend approve' },
+        { value: 'recommend_reject', label: 'Recommend reject' },
+        { value: 'needs_followup', label: 'Needs follow-up' }
+      ] },
+      { id: 'review-notes', label: 'Review notes', required: true, minLength: 5, maxLength: 2000, placeholder: 'Evaluation notes (5-2000 characters)' }
+    ],
+    onConfirm: async (v) => {
+      try {
+        const res = await apiRequest(API + '/' + encodeURIComponent(app.application_id) + '/review', {
+          method: 'POST', idempotencyKey: key,
+          body: { recommendation: v['review-recommendation'], review_notes: v['review-notes'] }
         });
-      });
-    },
-
-    submitReviewOrDecision: function () {
-      return Promise.resolve({
-        ok: false,
-        code: 'BACKEND_INTEGRATION_PENDING',
-        message: 'Backend integration is pending. No application status change or account provisioning was executed.'
-      });
+        toast(res.message || 'Review recorded.');
+        await refreshAfterMutation(app.application_id);
+      } catch (err) {
+        throw mutationError(err);
+      }
     }
-  };
+  });
+}
 
-  // ---------------------------------------------------------------------------
-  // 2. Constants & In-Memory State (Zero localStorage Authoritative State)
-  // ---------------------------------------------------------------------------
-  var APPLICATION_STATUS_BADGES = {
-    'Submitted': 'badge-role-lead',
-    'Under Review': 'admin-badge-pending',
-    'Shortlisted': 'badge-role-faculty',
-    'Approved': 'admin-badge-active',
-    'Rejected': 'admin-badge-suspended'
-  };
+const STATUS_COPY = {
+  under_review: { title: 'Move to Under Review', label: 'Move to Under Review', message: 'The application will move from Submitted to Under Review.' },
+  shortlisted: { title: 'Shortlist application', label: 'Shortlist', message: 'The application will be shortlisted for a final Admin decision. Shortlisting never creates an account.' },
+  approved: { title: 'Approve application', label: 'Approve', message: 'This is a FINAL decision and cannot be undone. Approval does NOT create or provision an account; provisioning is a separate step.' },
+  rejected: { title: 'Reject application', label: 'Reject', message: 'This is a FINAL decision and cannot be undone. A rejection reason is required.' }
+};
 
-  var ACCOUNT_STATUS_BADGES = {
-    'Not provisioned': 'admin-badge-inactive',
-    'Active': 'admin-badge-active',
-    'Suspended': 'admin-badge-suspended',
-    'Inactive': 'admin-badge-pending'
-  };
-
-  // UI preview perspective scopes aligned with docs/rbac-permission-matrix.md.
-  var PREVIEW_SCOPES = {
-    admin: {
-      label: 'Admin (Global Scope)',
-      scopedPodId: null,
-      canReview: true,
-      canShortlist: true,
-      canFinalDecide: true
-    },
-    faculty: {
-      label: 'Faculty (Pod 01 Demo Scope — Recommendations Only)',
-      scopedPodId: 'pod-01',
-      canReview: true,
-      canShortlist: true,
-      canFinalDecide: false
-    },
-    pod_lead: {
-      label: 'Pod Lead (Pod 01 Demo Scope — Technical Review Only)',
-      scopedPodId: 'pod-01',
-      canReview: true,
-      canShortlist: true,
-      canFinalDecide: false
+function startStatusChange(target) {
+  const app = state.current;
+  const copy = STATUS_COPY[target];
+  const key = newIdempotencyKey();
+  const fields = [];
+  if (target === 'rejected') {
+    fields.push({ id: 'rejection-reason', label: 'Rejection reason', required: true, minLength: 5, maxLength: 1000, placeholder: 'Reason recorded with the decision (5-1000 characters)' });
+  }
+  if (target === 'approved' || target === 'rejected') {
+    fields.push({ id: 'decision-notes', label: 'Decision notes (optional)', maxLength: 2000 });
+  }
+  confirmDialog({
+    title: copy.title + ' · ' + app.application_ref,
+    message: copy.message + ' Current status: ' + APP_STATUS[app.status].label + '.',
+    confirmLabel: copy.label,
+    danger: target === 'rejected',
+    fields,
+    onConfirm: async (v) => {
+      const body = { status: target, expected_status: app.status };
+      if (v['rejection-reason']) body.rejection_reason = v['rejection-reason'];
+      if (v['decision-notes']) body.decision_notes = v['decision-notes'];
+      try {
+        const res = await apiRequest(API + '/' + encodeURIComponent(app.application_id) + '/status', {
+          method: 'PATCH', idempotencyKey: key, body
+        });
+        toast((res.message || 'Status updated.') + ' Now: ' + APP_STATUS[res.status].label + '.');
+        await refreshAfterMutation(app.application_id);
+      } catch (err) {
+        throw mutationError(err);
+      }
     }
-  };
+  });
+}
 
-  var ACTION_DEFINITIONS = {
-    under_review: {
-      title: 'Move Application to Under Review',
-      endpoint: PLANNED_OPERATIONS.REVIEW_APPLICATION.method + ' ' + PLANNED_OPERATIONS.REVIEW_APPLICATION.path,
-      roles: 'admin, faculty (assigned pod), pod_lead (assigned pod)',
-      requiresAdmin: false,
-      isRejection: false,
-      governanceNote: 'Records review progress and evaluation notes within authorized pod scope. Does not approve or provision an account.'
-    },
-    shortlist: {
-      title: 'Shortlist Application for Final Review',
-      endpoint: PLANNED_OPERATIONS.REVIEW_APPLICATION.method + ' ' + PLANNED_OPERATIONS.REVIEW_APPLICATION.path + ' (status confirmation pending)',
-      roles: 'admin, faculty (assigned pod), pod_lead (assigned pod)',
-      requiresAdmin: false,
-      isRejection: false,
-      governanceNote: 'Shortlisting marks technical readiness for final Admin review. Shortlisting does NOT grant final admission and does NOT create any user account.'
-    },
-    recommend: {
-      title: 'Record Review Recommendation',
-      endpoint: PLANNED_OPERATIONS.REVIEW_APPLICATION.method + ' ' + PLANNED_OPERATIONS.REVIEW_APPLICATION.path,
-      roles: 'admin, faculty (assigned pod), pod_lead (assigned pod)',
-      requiresAdmin: false,
-      isRejection: false,
-      governanceNote: 'Submits a recommendation (recommend_approve / recommend_reject / needs_followup). Faculty and Pod Leads cannot grant final approval.'
-    },
-    approve: {
-      title: 'Final Institutional Approval (Admin Only)',
-      endpoint: PLANNED_OPERATIONS.UPDATE_APPLICATION_STATUS.method + ' ' + PLANNED_OPERATIONS.UPDATE_APPLICATION_STATUS.path,
-      roles: 'admin only',
-      requiresAdmin: true,
-      isRejection: false,
-      governanceNote: 'Only an active Admin can grant final institutional approval. Approving an application does NOT automatically provision an account or assign elevated roles; provisioning & invitation setup occur separately (' + PLANNED_OPERATIONS.PROVISION_OR_INVITE_ACCOUNT.status + ').'
-    },
-    reject: {
-      title: 'Reject Application (Admin Only)',
-      endpoint: PLANNED_OPERATIONS.UPDATE_APPLICATION_STATUS.method + ' ' + PLANNED_OPERATIONS.UPDATE_APPLICATION_STATUS.path,
-      roles: 'admin only',
-      requiresAdmin: true,
-      isRejection: true,
-      governanceNote: 'Only an active Admin can issue a final rejection decision (rejection_reason minimum 5 characters). Existing rejected records remain archived and are never hard-deleted.'
+/* ---------------------------------------------------------- Provisioning */
+async function provisioningEnabled() {
+  if (state.provisioningEnabled !== null) return state.provisioningEnabled;
+  try {
+    const cfg = await apiRequest('/api/v1/admin/provisioning/config');
+    state.provisioningEnabled = !!(cfg && cfg.provisioning_enabled);
+  } catch (err) {
+    if (handleAuthFailure(err)) return false;
+    return false;
+  }
+  return state.provisioningEnabled;
+}
+
+async function renderProvisioning(app) {
+  const body = $('view-app-provisioning-body');
+  if (app.status !== 'approved') {
+    body.innerHTML = '<p class="text-[11px] text-[var(--admin-text-muted)]">Account provisioning becomes available only after the application is approved. ' +
+      'Current provisioning status: ' + badge(PROVISIONING_STATUS, app.provisioning.status) + '</p>';
+    return;
+  }
+  body.innerHTML = '<span class="admin-spinner w-4 h-4" aria-hidden="true"></span>';
+  let status;
+  try {
+    status = await apiRequest(API + '/' + encodeURIComponent(app.application_id) + '/provisioning');
+  } catch (err) {
+    if (handleAuthFailure(err)) return;
+    body.innerHTML = '<div class="admin-inline-error" role="alert">' + escapeHtml(err.message) + '</div>';
+    return;
+  }
+  if (!state.current || state.current.application_id !== app.application_id) return;
+  const enabled = await provisioningEnabled();
+  state.provisioning = status;
+  const st = status.provisioning_status;
+  const RESUMABLE = ['requested', 'auth_identity_created', 'account_created'];
+
+  let html = '<div class="flex flex-wrap items-center gap-2 mb-2">' + badge(PROVISIONING_STATUS, st) +
+    (status.requested_role ? '<span class="text-[11px] font-mono text-[var(--admin-text-muted)]">Role: ' + escapeHtml(status.requested_role) + '</span>' : '') +
+    (st === 'completed' ? '<span id="invitation-status" class="text-[11px] font-mono text-[var(--admin-text-muted)]">Invitation: ' +
+      escapeHtml(INVITATION_LABELS[status.invitation_status] || status.invitation_status || 'not sent') +
+      (status.invitation_sent_at ? ' · ' + escapeHtml(formatDate(status.invitation_sent_at, true)) : '') + '</span>' : '') +
+    '</div>';
+  if (status.last_error_code) {
+    html += '<p id="provisioning-last-error" class="admin-inline-error mb-2">' + escapeHtml(errorHint(status.last_error_code)) + '</p>';
+  }
+
+  const button = (action, label, primary) => '<button type="button" class="admin-btn ' + (primary ? 'admin-btn-primary' : 'admin-btn-secondary') +
+    ' admin-btn-sm" id="provision-btn" data-action="' + action + '">' + escapeHtml(label) + '</button>';
+
+  if (!enabled && st !== 'completed') {
+    html += '<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm opacity-60 cursor-not-allowed" disabled aria-disabled="true" id="provision-btn">Provision Account</button>' +
+      '<p id="provisioning-disabled-note" class="admin-inline-note mt-2">Provisioning is disabled on this server: no invitation redirect URL ' +
+      '(SUPABASE_INVITE_REDIRECT_URL) is configured, so no Auth user can be created and no invitation email can be sent. ' +
+      'The application stays approved; an account can be provisioned later once provisioning is configured.</p>';
+  } else if (st === 'not_requested') {
+    html += button('provision', 'Provision Account…', true) +
+      '<p class="text-[11px] text-[var(--admin-text-muted)] mt-2">Creates a PENDING institutional account with the chosen role and emails a real invitation. ' +
+      'Activate the account in User Management after the applicant has set a password.</p>';
+  } else if (RESUMABLE.indexOf(st) !== -1) {
+    html += button('provision-retry', 'Retry Provisioning…', true) +
+      '<p class="text-[11px] text-[var(--admin-text-muted)] mt-2">A previous attempt did not finish. Retrying resumes safely from the saved step; nothing is created twice.</p>';
+  } else if (st === 'completed') {
+    html += '<p class="text-[11px] text-[var(--admin-text-muted)] mb-2">Account created (pending until activated in <a class="underline" href="users.html">User Management</a>).</p>' +
+      (enabled ? button('provision-resend', status.invitation_status === 'sent' ? 'Resend Invitation…' : 'Retry Invitation Email…', status.invitation_status !== 'sent')
+        : '<p class="admin-inline-note">Resending invitations is disabled until SUPABASE_INVITE_REDIRECT_URL is configured.</p>');
+  } else {
+    html += '<p id="provisioning-review-note" class="admin-inline-note">Provisioning stopped and needs manual review by an administrator (no automatic retry). ' +
+      'Check the Supabase Auth user and institutional account for this email before taking further action.</p>';
+  }
+  body.innerHTML = html;
+}
+
+const INVITATION_LABELS = { not_sent: 'not sent', sent: 'sent', failed: 'delivery failed' };
+
+const ERROR_HINTS = {
+  AUTH_RATE_LIMITED: 'Supabase email rate limit reached. Wait and retry the invitation later.',
+  AUTH_EMAIL_EXISTS: 'The applicant has already accepted an invitation (sign-in identity confirmed); no new invitation is needed.',
+  AUTH_UNAVAILABLE: 'Supabase Auth was unavailable. Retry later.',
+  AUTH_NOT_CONFIGURED: 'Supabase Auth admin access is not configured on the backend.',
+  DB_UNAVAILABLE: 'The database was unavailable during the last attempt. Retry to resume.',
+  AUTH_IDENTITY_CONFLICT: 'A sign-in identity with this email already exists and was not created by this request.',
+  AUTH_IDENTITY_IN_USE: 'The sign-in identity is already linked to another institutional account.',
+  DUPLICATE_ACCOUNT: 'An institutional account already exists for this applicant.',
+  INVALID_APPLICATION_EMAIL: 'The application email is not valid for provisioning.'
+};
+
+function errorHint(code) {
+  return 'Last error: ' + (ERROR_HINTS[code] || code);
+}
+
+function startProvision(mode) {
+  const app = state.current;
+  const prov = state.provisioning || {};
+  const resend = mode === 'resend';
+  const fixedRole = prov.requested_role;
+  const fields = mode === 'new' ? [{ id: 'provision-role', label: 'Institutional role', type: 'select', required: true, options: [
+    { value: 'student', label: 'Student', selected: true },
+    { value: 'scholar', label: 'Scholar' },
+    { value: 'pod_lead', label: 'Pod Lead' },
+    { value: 'faculty', label: 'Faculty' }
+  ] }] : [];
+  const message = resend
+    ? 'Send a new invitation email to ' + app.college_email + '. Earlier links stop working. No account data changes.'
+    : mode === 'retry'
+      ? 'Resume the unfinished provisioning for ' + app.college_email + ' (role ' + fixedRole + '). Completed steps are not repeated.'
+      : 'This creates a Supabase Auth identity and a PENDING institutional account for ' + app.college_email +
+        ' and sends a REAL invitation email. Only continue for a genuinely approved applicant.';
+  confirmDialog({
+    title: (resend ? 'Resend invitation · ' : mode === 'retry' ? 'Retry provisioning · ' : 'Provision account · ') + app.application_ref,
+    message,
+    confirmLabel: resend ? 'Send Invitation' : mode === 'retry' ? 'Retry' : 'Provision Account',
+    fields,
+    onConfirm: async (v) => {
+      const body = { role: v['provision-role'] || fixedRole || 'student' };
+      if (resend) body.resend_invitation = true;
+      try {
+        const res = await apiRequest(API + '/' + encodeURIComponent(app.application_id) + '/provision', { method: 'POST', body });
+        const sent = res.provisioning_status === 'completed' && res.invitation_status === 'sent';
+        toast(res.message || ('Provisioning status: ' + res.provisioning_status), sent ? 'success' : 'error');
+        await refreshAfterMutation(app.application_id);
+      } catch (err) {
+        throw mutationError(err);
+      }
     }
-  };
+  });
+}
 
-  var state = {
-    applications: [],
-    filtered: [],
-    loading: false,
-    errorMessage: '',
-    searchQuery: '',
-    categoryFilter: 'all',
-    statusFilter: 'all',
-    sortBy: 'date-desc',
-    currentPage: 1,
-    pageSize: 6,
-    simulatedRole: 'admin',
-    modalOpener: null
-  };
+/* ------------------------------------------------------------- Wiring */
+function bindControls() {
+  const search = $('app-search-input');
+  const onSearch = debounce(() => {
+    const value = search.value.trim();
+    if (value && !SEARCH_ALLOWED.test(value)) {
+      search.setCustomValidity('Use letters, digits, spaces and @ . _ + - only.');
+      search.reportValidity();
+      return;
+    }
+    search.setCustomValidity('');
+    state.search = value;
+    state.page = 1;
+    loadList();
+  }, 350);
+  search.addEventListener('input', onSearch);
 
-  document.addEventListener('DOMContentLoaded', function () {
-    initEventListeners();
-    loadApplications();
+  [['status-filter', 'status'], ['category-filter', 'category'], ['sort-select', 'sort']].forEach(([id, key]) => {
+    $(id).addEventListener('change', (e) => {
+      state[key] = e.target.value;
+      state.page = 1;
+      loadList();
+    });
   });
 
-  // ---------------------------------------------------------------------------
-  // 3. Data Loading & State Transitions
-  // ---------------------------------------------------------------------------
-  function loadApplications() {
-    state.loading = true;
-    state.errorMessage = '';
-    renderViewStates();
-
-    ApplicationsApiAdapter.fetchApplications()
-      .then(function (result) {
-        state.applications = Array.isArray(result.items) ? result.items : [];
-        state.loading = false;
-        state.errorMessage = '';
-        applyFiltersAndRender();
-      })
-      .catch(function (err) {
-        state.applications = [];
-        state.filtered = [];
-        state.loading = false;
-        state.errorMessage = (err && err.message) || 'Unable to load demonstration application data.';
-        renderStats([]);
-        renderViewStates();
-      });
-  }
-
-  function initEventListeners() {
-    var searchInput = document.getElementById('app-search-input');
-    var categoryFilter = document.getElementById('category-filter');
-    var statusFilter = document.getElementById('status-filter');
-    var sortSelect = document.getElementById('sort-select');
-    var roleSelect = document.getElementById('role-perspective-select');
-
-    if (searchInput) {
-      searchInput.addEventListener('input', function (e) {
-        state.searchQuery = e.target.value.trim().toLowerCase();
-        state.currentPage = 1;
-        applyFiltersAndRender();
-      });
-    }
-
-    if (categoryFilter) {
-      categoryFilter.addEventListener('change', function (e) {
-        state.categoryFilter = e.target.value;
-        state.currentPage = 1;
-        applyFiltersAndRender();
-      });
-    }
-
-    if (statusFilter) {
-      statusFilter.addEventListener('change', function (e) {
-        state.statusFilter = e.target.value;
-        state.currentPage = 1;
-        applyFiltersAndRender();
-      });
-    }
-
-    if (sortSelect) {
-      sortSelect.addEventListener('change', function (e) {
-        state.sortBy = e.target.value;
-        applyFiltersAndRender();
-      });
-    }
-
-    if (roleSelect) {
-      roleSelect.addEventListener('change', function (e) {
-        if (PREVIEW_SCOPES[e.target.value]) {
-          state.simulatedRole = e.target.value;
-          state.currentPage = 1;
-          applyFiltersAndRender();
-        }
-      });
-    }
-
-    function resetFilters() {
-      state.searchQuery = '';
-      state.categoryFilter = 'all';
-      state.statusFilter = 'all';
-      state.sortBy = 'date-desc';
-      state.currentPage = 1;
-
-      if (searchInput) searchInput.value = '';
-      if (categoryFilter) categoryFilter.value = 'all';
-      if (statusFilter) statusFilter.value = 'all';
-      if (sortSelect) sortSelect.value = 'date-desc';
-
-      applyFiltersAndRender();
-    }
-
-    var clearBtn = document.getElementById('clear-filters-btn');
-    var emptyResetBtn = document.getElementById('empty-reset-btn');
-    var retryBtn = document.getElementById('retry-load-btn');
-    if (clearBtn) clearBtn.addEventListener('click', resetFilters);
-    if (emptyResetBtn) emptyResetBtn.addEventListener('click', resetFilters);
-    if (retryBtn) retryBtn.addEventListener('click', loadApplications);
-
-    ['applications-table-body', 'applications-card-list'].forEach(function (id) {
-      var container = document.getElementById(id);
-      if (!container) return;
-      container.addEventListener('click', function (e) {
-        var btn = e.target.closest('[data-action]');
-        if (!btn || !container.contains(btn)) return;
-        handleApplicationAction(btn.getAttribute('data-action'), btn.getAttribute('data-app-id'), btn);
-      });
-    });
-
-    var viewModalActions = document.getElementById('view-app-action-buttons');
-    if (viewModalActions) {
-      viewModalActions.addEventListener('click', function (e) {
-        var btn = e.target.closest('[data-action]');
-        if (!btn || btn.disabled) return;
-        handleApplicationAction(btn.getAttribute('data-action'), btn.getAttribute('data-app-id'), btn);
-      });
-    }
-
-    var actionForm = document.getElementById('application-action-form');
-    if (actionForm) {
-      actionForm.addEventListener('submit', function (e) {
-        e.preventDefault();
-        ApplicationsApiAdapter.submitReviewOrDecision().then(function (res) {
-          if (typeof window.showAdminToast === 'function') {
-            window.showAdminToast(res.message, 'info');
-          }
-        });
-      });
-    }
-
-    document.querySelectorAll('.close-modal-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var modalId = btn.getAttribute('data-modal');
-        if (modalId) closeModal(modalId);
-      });
-    });
-
-    document.querySelectorAll('.admin-modal-backdrop').forEach(function (backdrop) {
-      backdrop.addEventListener('click', function (e) {
-        if (e.target === backdrop) {
-          closeModal(backdrop.id);
-        }
-      });
-    });
-
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') {
-        var openModalEl = document.querySelector('.admin-modal-backdrop.open');
-        if (openModalEl) closeModal(openModalEl.id);
-      }
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // 4. Filtering, Sorting & Rendering
-  // ---------------------------------------------------------------------------
-  function getScopedPool() {
-    var scope = PREVIEW_SCOPES[state.simulatedRole] || PREVIEW_SCOPES.admin;
-    if (!scope.scopedPodId) {
-      return state.applications.slice();
-    }
-    return state.applications.filter(function (app) {
-      return app.target_pod_id === scope.scopedPodId;
-    });
-  }
-
-  function applyFiltersAndRender() {
-    var scopedApps = getScopedPool();
-    renderStats(scopedApps);
-
-    var filtered = scopedApps.filter(function (app) {
-      if (state.categoryFilter !== 'all' && app.application_category !== state.categoryFilter) {
-        return false;
-      }
-      if (state.statusFilter !== 'all' && app.application_status !== state.statusFilter) {
-        return false;
-      }
-      if (state.searchQuery) {
-        var haystack = [
-          app.full_name,
-          app.college_email,
-          app.application_ref,
-          app.usn,
-          app.target_pod_name
-        ].join(' ').toLowerCase();
-        if (haystack.indexOf(state.searchQuery) === -1) {
-          return false;
-        }
-      }
-      return true;
-    });
-
-    filtered.sort(function (a, b) {
-      if (state.sortBy === 'date-asc') {
-        return new Date(a.submitted_at).getTime() - new Date(b.submitted_at).getTime();
-      }
-      if (state.sortBy === 'name-asc') {
-        return String(a.full_name).localeCompare(String(b.full_name));
-      }
-      if (state.sortBy === 'name-desc') {
-        return String(b.full_name).localeCompare(String(a.full_name));
-      }
-      if (state.sortBy === 'ref-asc') {
-        return String(a.application_ref).localeCompare(String(b.application_ref));
-      }
-      return new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime();
-    });
-
-    state.filtered = filtered;
-    var totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
-    if (state.currentPage > totalPages) state.currentPage = totalPages;
-
-    renderViewStates();
-    if (!state.loading && !state.errorMessage) {
-      renderPageItems();
-      renderPagination();
-    }
-  }
-
-  function renderStats(pool) {
-    var counts = {
-      'Submitted': 0,
-      'Under Review': 0,
-      'Shortlisted': 0,
-      'Approved': 0,
-      'Rejected': 0
-    };
-    pool.forEach(function (app) {
-      if (Object.prototype.hasOwnProperty.call(counts, app.application_status)) {
-        counts[app.application_status]++;
-      }
-    });
-
-    setText('stat-total-apps', String(pool.length));
-    setText('stat-submitted-apps', String(counts['Submitted']));
-    setText('stat-under-review-apps', String(counts['Under Review']));
-    setText('stat-shortlisted-apps', String(counts['Shortlisted']));
-    setText('stat-approved-apps', String(counts['Approved']));
-    setText('stat-rejected-apps', String(counts['Rejected']));
-  }
-
-  function renderViewStates() {
-    var loadingEl = document.getElementById('applications-loading-state');
-    var errorEl = document.getElementById('applications-error-state');
-    var errorMsgEl = document.getElementById('applications-error-message');
-    var dataRegion = document.getElementById('applications-data-region');
-    var emptyEl = document.getElementById('applications-empty-state');
-    var tbody = document.getElementById('applications-table-body');
-    var cardList = document.getElementById('applications-card-list');
-
-    if (loadingEl) loadingEl.classList.toggle('hidden', !state.loading);
-    if (errorEl) errorEl.classList.toggle('hidden', state.loading || !state.errorMessage);
-    if (errorMsgEl && state.errorMessage) errorMsgEl.textContent = state.errorMessage;
-    if (dataRegion) dataRegion.classList.toggle('hidden', state.loading || Boolean(state.errorMessage));
-
-    var isEmpty = !state.loading && !state.errorMessage && state.filtered.length === 0;
-    if (emptyEl) emptyEl.classList.toggle('hidden', !isEmpty);
-    if (isEmpty) {
-      if (tbody) tbody.innerHTML = '';
-      if (cardList) cardList.innerHTML = '';
-    }
-  }
-
-  function renderPageItems() {
-    var tbody = document.getElementById('applications-table-body');
-    var cardList = document.getElementById('applications-card-list');
-    if (!tbody || !cardList) return;
-
-    if (state.filtered.length === 0) {
-      tbody.innerHTML = '';
-      cardList.innerHTML = '';
-      return;
-    }
-
-    var startIdx = (state.currentPage - 1) * state.pageSize;
-    var pageItems = state.filtered.slice(startIdx, startIdx + state.pageSize);
-    var scope = PREVIEW_SCOPES[state.simulatedRole] || PREVIEW_SCOPES.admin;
-
-    tbody.innerHTML = pageItems.map(function (app) {
-      var appBadgeClass = APPLICATION_STATUS_BADGES[app.application_status] || 'admin-badge-inactive';
-      var acctBadgeClass = ACCOUNT_STATUS_BADGES[app.account_status] || 'admin-badge-inactive';
-      var canFinal = scope.canFinalDecide;
-
-      return (
-        '<tr>' +
-          '<td class="font-mono text-xs text-[#091124] dark:text-white whitespace-nowrap">' + escapeHtml(app.application_ref) + '</td>' +
-          '<td>' +
-            '<div class="font-semibold text-[#091124] dark:text-white">' + escapeHtml(app.full_name) + '</div>' +
-            '<div class="text-[11px] font-mono text-[#64748b] dark:text-[#94a3b8]">' + escapeHtml(app.college_email) + '</div>' +
-            '<div class="text-[10px] font-mono text-[#64748b]">USN: ' + escapeHtml(app.usn) + '</div>' +
-          '</td>' +
-          '<td>' +
-            '<div class="text-xs font-medium text-[#091124] dark:text-white">' + escapeHtml(app.application_category) + '</div>' +
-            '<div class="text-[11px] text-[#64748b] dark:text-[#94a3b8]">' + escapeHtml(app.target_pod_name) + '</div>' +
-          '</td>' +
-          '<td><span class="admin-badge ' + escapeHtml(appBadgeClass) + '">' + escapeHtml(app.application_status) + '</span></td>' +
-          '<td>' +
-            '<span class="admin-badge ' + escapeHtml(acctBadgeClass) + '">' + escapeHtml(app.account_status) + '</span>' +
-            (app.assigned_role ? '<span class="block text-[10px] font-mono text-[#64748b] mt-1">Role: ' + escapeHtml(app.assigned_role) + '</span>' : '') +
-          '</td>' +
-          '<td class="hidden xl:table-cell font-mono text-xs text-[#64748b] dark:text-[#94a3b8] whitespace-nowrap">' + escapeHtml(formatDate(app.submitted_at)) + '</td>' +
-          '<td class="text-right whitespace-nowrap">' +
-            '<div class="inline-flex items-center justify-end gap-1.5">' +
-              '<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-action="view" data-app-id="' + escapeHtml(app.id) + '">View</button>' +
-              '<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-action="shortlist" data-app-id="' + escapeHtml(app.id) + '">Shortlist</button>' +
-              (canFinal
-                ? '<button type="button" class="admin-btn admin-btn-primary admin-btn-sm" data-action="approve" data-app-id="' + escapeHtml(app.id) + '">Decide</button>'
-                : '<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-action="recommend" data-app-id="' + escapeHtml(app.id) + '">Recommend</button>') +
-            '</div>' +
-          '</td>' +
-        '</tr>'
-      );
-    }).join('');
-
-    cardList.innerHTML = pageItems.map(function (app) {
-      var appBadgeClass = APPLICATION_STATUS_BADGES[app.application_status] || 'admin-badge-inactive';
-      var acctBadgeClass = ACCOUNT_STATUS_BADGES[app.account_status] || 'admin-badge-inactive';
-
-      return (
-        '<li class="p-4 space-y-3">' +
-          '<div class="flex items-start justify-between gap-3">' +
-            '<div class="min-w-0">' +
-              '<div class="text-[11px] font-mono text-blue-600 dark:text-blue-400">' + escapeHtml(app.application_ref) + '</div>' +
-              '<div class="font-semibold text-sm text-[#091124] dark:text-white">' + escapeHtml(app.full_name) + '</div>' +
-              '<div class="text-[11px] font-mono text-[#64748b] truncate">' + escapeHtml(app.college_email) + '</div>' +
-            '</div>' +
-            '<span class="admin-badge ' + escapeHtml(appBadgeClass) + '">' + escapeHtml(app.application_status) + '</span>' +
-          '</div>' +
-          '<div class="grid grid-cols-2 gap-2 text-[11px]">' +
-            '<div><span class="text-[#64748b] block font-mono uppercase text-[10px]">Category</span><span>' + escapeHtml(app.application_category) + '</span></div>' +
-            '<div><span class="text-[#64748b] block font-mono uppercase text-[10px]">Target Pod</span><span>' + escapeHtml(app.target_pod_name) + '</span></div>' +
-            '<div><span class="text-[#64748b] block font-mono uppercase text-[10px]">Account Status</span><span class="admin-badge ' + escapeHtml(acctBadgeClass) + ' mt-0.5">' + escapeHtml(app.account_status) + '</span></div>' +
-            '<div><span class="text-[#64748b] block font-mono uppercase text-[10px]">Submitted</span><span class="font-mono">' + escapeHtml(formatDate(app.submitted_at)) + '</span></div>' +
-          '</div>' +
-          '<div class="flex flex-wrap items-center gap-2 pt-1">' +
-            '<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-action="view" data-app-id="' + escapeHtml(app.id) + '">View Details</button>' +
-            '<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-action="shortlist" data-app-id="' + escapeHtml(app.id) + '">Shortlist</button>' +
-            (scope.canFinalDecide
-              ? '<button type="button" class="admin-btn admin-btn-primary admin-btn-sm" data-action="approve" data-app-id="' + escapeHtml(app.id) + '">Final Decision</button>'
-              : '<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-action="recommend" data-app-id="' + escapeHtml(app.id) + '">Recommend</button>') +
-          '</div>' +
-        '</li>'
-      );
-    }).join('');
-  }
-
-  function renderPagination() {
-    var info = document.getElementById('pagination-info');
-    var controls = document.getElementById('pagination-controls');
-    if (!info || !controls) return;
-
-    if (state.errorMessage) {
-      info.textContent = 'Error loading demonstration records';
-      controls.innerHTML = '';
-      return;
-    }
-
-    var total = state.filtered.length;
-    if (total === 0) {
-      info.textContent = 'Showing 0 applications';
-      controls.innerHTML = '';
-      return;
-    }
-
-    var totalPages = Math.max(1, Math.ceil(total / state.pageSize));
-    var startNum = (state.currentPage - 1) * state.pageSize + 1;
-    var endNum = Math.min(total, state.currentPage * state.pageSize);
-    info.textContent = 'Showing ' + startNum + '–' + endNum + ' of ' + total + ' fictional applications (Page ' + state.currentPage + ' of ' + totalPages + ')';
-
-    controls.innerHTML = '';
-
-    var prevBtn = document.createElement('button');
-    prevBtn.type = 'button';
-    prevBtn.className = 'admin-btn admin-btn-secondary admin-btn-sm';
-    prevBtn.textContent = 'Prev';
-    prevBtn.disabled = state.currentPage <= 1;
-    prevBtn.addEventListener('click', function () {
-      if (state.currentPage > 1) {
-        state.currentPage--;
-        renderPageItems();
-        renderPagination();
-      }
-    });
-    controls.appendChild(prevBtn);
-
-    for (var p = 1; p <= totalPages; p++) {
-      (function (pageNum) {
-        var pageBtn = document.createElement('button');
-        pageBtn.type = 'button';
-        pageBtn.className = pageNum === state.currentPage ? 'admin-btn admin-btn-primary admin-btn-sm' : 'admin-btn admin-btn-secondary admin-btn-sm';
-        pageBtn.textContent = String(pageNum);
-        pageBtn.setAttribute('aria-current', pageNum === state.currentPage ? 'page' : 'false');
-        pageBtn.addEventListener('click', function () {
-          state.currentPage = pageNum;
-          renderPageItems();
-          renderPagination();
-        });
-        controls.appendChild(pageBtn);
-      })(p);
-    }
-
-    var nextBtn = document.createElement('button');
-    nextBtn.type = 'button';
-    nextBtn.className = 'admin-btn admin-btn-secondary admin-btn-sm';
-    nextBtn.textContent = 'Next';
-    nextBtn.disabled = state.currentPage >= totalPages;
-    nextBtn.addEventListener('click', function () {
-      if (state.currentPage < totalPages) {
-        state.currentPage++;
-        renderPageItems();
-        renderPagination();
-      }
-    });
-    controls.appendChild(nextBtn);
-  }
-
-  // ---------------------------------------------------------------------------
-  // 5. Application Details & Confirmation Dialogs
-  // ---------------------------------------------------------------------------
-  function findApplicationById(id) {
-    return state.applications.find(function (app) { return app.id === id; }) || null;
-  }
-
-  function handleApplicationAction(action, appId, openerEl) {
-    var app = findApplicationById(appId);
-    if (!app) return;
-
-    if (action === 'view') {
-      openViewModal(app, openerEl);
-      return;
-    }
-
-    if (Object.prototype.hasOwnProperty.call(ACTION_DEFINITIONS, action)) {
-      openActionConfirmationModal(action, app, openerEl);
-    }
-  }
-
-  function openViewModal(app, openerEl) {
-    state.modalOpener = openerEl || document.activeElement;
-
-    setText('view-app-ref', app.application_ref + ' · ' + app.intake_cycle);
-    setText('view-app-name', app.full_name);
-    setText('view-app-email', app.college_email);
-    setText('view-app-usn', app.usn);
-    setText('view-app-phone', app.phone);
-    setText('view-app-college', app.college);
-    setText('view-app-program', app.program + ' (' + app.study_year + ')');
-    setText('view-app-category', app.application_category);
-    setText('view-app-pod', app.target_pod_name + ' · ' + app.intake_cycle);
-    setText('view-app-hours', app.weekly_hours);
-    setText('view-app-eval-ack', app.evaluation_acknowledged ? 'Yes (Confirmed on intake)' : 'No');
-    setText('view-app-submitted', formatDateTime(app.submitted_at));
-    setText('view-app-interest', app.research_interest);
-    setText('view-app-experience', app.experience);
-    setText('view-app-motivation', app.motivation);
-    setText('view-app-assigned-role', app.assigned_role || 'None (Not provisioned)');
-
-    var statusBadgeEl = document.getElementById('view-app-status-badge');
-    if (statusBadgeEl) {
-      statusBadgeEl.innerHTML = '<span class="admin-badge ' + escapeHtml(APPLICATION_STATUS_BADGES[app.application_status] || 'admin-badge-inactive') + '">' + escapeHtml(app.application_status) + '</span>';
-    }
-
-    var accountBadgeEl = document.getElementById('view-app-account-badge');
-    if (accountBadgeEl) {
-      accountBadgeEl.innerHTML = '<span class="admin-badge ' + escapeHtml(ACCOUNT_STATUS_BADGES[app.account_status] || 'admin-badge-inactive') + '">' + escapeHtml(app.account_status) + '</span>' +
-        (app.account_id ? '<span class="block text-[10px] font-mono text-[#64748b] mt-1">Account: ' + escapeHtml(app.account_id) + '</span>' : '');
-    }
-
-    var githubWrap = document.getElementById('view-app-github');
-    if (githubWrap) {
-      githubWrap.textContent = '';
-      if (isSafeHttpsUrl(app.github_url)) {
-        var link = document.createElement('a');
-        link.href = app.github_url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.className = 'font-mono text-blue-600 dark:text-blue-400 hover:underline break-all';
-        link.textContent = app.github_url;
-        githubWrap.appendChild(link);
-      } else {
-        githubWrap.textContent = 'Invalid or unavailable URL';
-      }
-    }
-
-    setText(
-      'view-app-reviewer',
-      app.reviewed_by ? app.reviewed_by + (app.review_recommendation ? ' [' + app.review_recommendation + ']' : '') : 'Pending review'
-    );
-    setText(
-      'view-app-decision',
-      app.decided_by ? app.decided_by + ' (' + formatDate(app.decided_at) + ')' : 'Pending Admin final decision'
-    );
-    setText('view-app-review-notes', app.review_notes || 'No review notes recorded yet.');
-
-    var rejectionWrap = document.getElementById('view-app-rejection-wrap');
-    if (rejectionWrap) {
-      rejectionWrap.classList.toggle('hidden', !app.rejection_reason);
-      setText('view-app-rejection-reason', app.rejection_reason || '');
-    }
-
-    renderViewModalActions(app);
-    openModal('view-application-modal');
-  }
-
-  function renderViewModalActions(app) {
-    var container = document.getElementById('view-app-action-buttons');
-    var scopeLabel = document.getElementById('view-app-scope-label');
-    if (!container) return;
-
-    var scope = PREVIEW_SCOPES[state.simulatedRole] || PREVIEW_SCOPES.admin;
-    if (scopeLabel) scopeLabel.textContent = scope.label;
-
-    var actions = [
-      { key: 'under_review', label: 'Move to Under Review', cls: 'admin-btn-secondary', adminOnly: false },
-      { key: 'shortlist', label: 'Shortlist', cls: 'admin-btn-secondary', adminOnly: false },
-      { key: 'recommend', label: 'Recommend', cls: 'admin-btn-secondary', adminOnly: false },
-      { key: 'approve', label: 'Final Approve (Admin)', cls: 'admin-btn-primary', adminOnly: true },
-      { key: 'reject', label: 'Reject (Admin)', cls: 'admin-btn-danger', adminOnly: true }
-    ];
-
-    container.innerHTML = '';
-    actions.forEach(function (act) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      var lockedForRole = act.adminOnly && !scope.canFinalDecide;
-      btn.className = 'admin-btn ' + act.cls + ' admin-btn-sm' + (lockedForRole ? ' opacity-50 cursor-not-allowed' : '');
-      btn.setAttribute('data-action', act.key);
-      btn.setAttribute('data-app-id', app.id);
-      if (lockedForRole) {
-        btn.disabled = true;
-        btn.title = 'Admin final decision only (locked in Faculty / Pod Lead preview)';
-        btn.textContent = act.label + ' [Admin Only]';
-      } else {
-        btn.textContent = act.label;
-      }
-      container.appendChild(btn);
-    });
-  }
-
-  function openActionConfirmationModal(actionKey, app, openerEl) {
-    var def = ACTION_DEFINITIONS[actionKey];
-    if (!def) return;
-
-    var scope = PREVIEW_SCOPES[state.simulatedRole] || PREVIEW_SCOPES.admin;
-    if (def.requiresAdmin && !scope.canFinalDecide) {
-      if (typeof window.showAdminToast === 'function') {
-        window.showAdminToast('Only an Admin can perform final approval or rejection decisions.', 'warning');
-      }
-      return;
-    }
-
-    var viewModal = document.getElementById('view-application-modal');
-    if (viewModal && viewModal.classList.contains('open')) {
-      viewModal.classList.remove('open');
-    } else {
-      state.modalOpener = openerEl || document.activeElement;
-    }
-
-    setText('action-modal-title', def.title);
-    setText('action-modal-subtitle', app.application_ref + ' · ' + app.full_name);
-    setText('action-modal-app-status', app.application_status);
-    setText('action-modal-account-status', app.account_status);
-    setText('action-modal-endpoint', def.endpoint);
-    setText('action-modal-roles', def.roles);
-    setText('action-governance-note', def.governanceNote);
-
-    var notesInput = document.getElementById('action-review-notes');
-    if (notesInput) notesInput.value = app.review_notes || '';
-
-    var rejGroup = document.getElementById('action-rejection-group');
-    var rejInput = document.getElementById('action-rejection-reason');
-    if (rejGroup) rejGroup.classList.toggle('hidden', !def.isRejection);
-    if (rejInput) rejInput.value = app.rejection_reason || '';
-
-    openModal('application-action-modal');
-  }
-
-  // ---------------------------------------------------------------------------
-  // 6. Modal Focus & Utilities
-  // ---------------------------------------------------------------------------
-  function openModal(modalId) {
-    var modal = document.getElementById(modalId);
-    if (!modal) return;
-    modal.classList.add('open');
-    document.body.style.overflow = 'hidden';
-
-    var focusTarget = modal.querySelector('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled])');
-    if (focusTarget) {
-      requestAnimationFrame(function () {
-        focusTarget.focus();
-      });
-    }
-  }
-
-  function closeModal(modalId) {
-    var modal = document.getElementById(modalId);
-    if (!modal) return;
-    modal.classList.remove('open');
-    if (!document.querySelector('.admin-modal-backdrop.open')) {
-      document.body.style.overflow = '';
-    }
-    if (state.modalOpener && typeof state.modalOpener.focus === 'function') {
-      state.modalOpener.focus();
-      state.modalOpener = null;
-    }
-  }
-
-  function setText(id, value) {
-    var el = document.getElementById(id);
-    if (el) el.textContent = value;
-  }
-
-  function escapeHtml(value) {
-    return String(value == null ? '' : value)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
-
-  function isSafeHttpsUrl(url) {
-    if (!url || typeof url !== 'string') return false;
-    return /^https:\/\/[^\s]+$/i.test(url.trim());
-  }
-
-  function formatDate(iso) {
-    if (!iso) return '--';
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return String(iso);
-    return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' }).format(d);
-  }
-
-  function formatDateTime(iso) {
-    if (!iso) return '--';
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return String(iso);
-    return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
-  }
-
-  // Test-only inspection helpers (no auth bypass or fake persistence)
-  window.AIAC_APPLICATIONS_UI = {
-    getPlannedOperations: function () {
-      return JSON.parse(JSON.stringify(PLANNED_OPERATIONS));
-    },
-    setLoadingPreview: function (isLoading) {
-      state.loading = Boolean(isLoading);
-      renderViewStates();
-    },
-    setErrorPreview: function (message) {
-      state.loading = false;
-      state.errorMessage = String(message || 'Simulated demonstration error state.');
-      renderViewStates();
-    },
-    reloadDemoData: loadApplications
+  const reset = () => {
+    search.value = '';
+    search.setCustomValidity('');
+    Object.assign(state, { search: '', status: 'all', category: 'all', sort: 'date_desc', page: 1 });
+    $('status-filter').value = 'all';
+    $('category-filter').value = 'all';
+    $('sort-select').value = 'date_desc';
+    loadList();
   };
+  $('clear-filters-btn').addEventListener('click', reset);
+  $('empty-reset-btn').addEventListener('click', reset);
+  $('retry-load-btn').addEventListener('click', loadList);
+  $('apps-refresh-btn').addEventListener('click', () => {
+    state.provisioningEnabled = null;
+    loadList();
+  });
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    if (action === 'view') openDetail(btn.dataset.id);
+    else if (!state.current) return;
+    else if (action === 'review') startReview();
+    else if (STATUS_COPY[action]) startStatusChange(action);
+    else if (action === 'provision') startProvision('new');
+    else if (action === 'provision-retry') startProvision('retry');
+    else if (action === 'provision-resend') startProvision('resend');
+  });
+}
+
+(async function init() {
+  const me = await requireActiveAdmin();
+  if (!me) return;
+  initModalDismissal();
+
+  const params = new URLSearchParams(window.location.search);
+  const preset = params.get('status');
+  if (preset && APP_STATUS[preset]) {
+    state.status = preset;
+    $('status-filter').value = preset;
+  }
+  bindControls();
+  await loadList();
+  window.AIAC_APPLICATIONS_UI = { reload: loadList, state, closeDetail: () => closeModal('view-application-modal') };
 })();

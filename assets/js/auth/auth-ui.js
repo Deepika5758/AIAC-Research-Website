@@ -17,7 +17,8 @@
  * - Public self-registration is retired; new applicants must use Apply to AIAC.
  * - Does NOT store passwords, tokens, or roles manually in localStorage/sessionStorage.
  * - Does NOT assign application roles or grant portal access on the frontend.
- * - Does NOT treat Supabase Auth login alone as backend account approval.
+ * - Does NOT treat Supabase Auth login alone as backend account approval:
+ *   role and account status come only from GET /api/v1/auth/me (Phase 7B.6).
  * ============================================================================
  */
 
@@ -27,6 +28,8 @@ import {
   signOut,
   onAuthStateChange
 } from './auth-service.js';
+import { setRememberSession } from './supabase-client.js';
+import { resolveAccess, homeUrlFor, denialMessage, ROLE_LABELS } from './session-guard.js';
 
 function initAuthUI() {
   initPasswordVisibilityToggles();
@@ -35,10 +38,11 @@ function initAuthUI() {
   initForgotPassword();
 }
 
+// Deferred to a microtask so every module-level constant below is initialized first.
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initAuthUI);
 } else {
-  initAuthUI();
+  Promise.resolve().then(initAuthUI);
 }
 
 /** Forgot password: placeholder only until backend/invite password flow is configured. */
@@ -90,88 +94,147 @@ function initPasswordVisibilityToggles() {
 }
 
 /**
- * 2. Login Form Validation, Supabase Sign-In & Session Restoration
+ * 2. Login Form, Backend-Verified Access & Session Restoration (Phase 7B.6)
+ *
+ * Supabase Auth proves identity only. Role and account status come solely
+ * from GET /api/v1/auth/me; nothing is read from JWT metadata or storage.
  */
+const REASON_MESSAGES = {
+  expired: ['info', 'Your session has expired. Please sign in again.'],
+  signed_out: ['info', 'You have been signed out.'],
+  signin_required: ['info', 'Please sign in to access the AIAC portal.'],
+  not_admin: ['error', 'The Admin Portal is available to active Administrators only.'],
+  pending: ['info', 'Your AIAC account is pending administrator activation.']
+};
+
 function initLoginForm() {
   const form = document.getElementById('login-form');
   if (!form) return;
 
   const emailInput = document.getElementById('login-email');
   const passwordInput = document.getElementById('login-password');
+  const rememberInput = document.getElementById('remember-me');
   const submitBtn = document.getElementById('login-submit-btn');
   const alertBox = document.getElementById('auth-alert');
   const sessionPanel = document.getElementById('auth-session-panel');
   const sessionEmailEl = document.getElementById('auth-session-email');
+  const badgeEl = document.getElementById('auth-session-badge');
+  const detailEl = document.getElementById('auth-session-detail');
+  const continueLink = document.getElementById('auth-continue-link');
+  const retryBtn = document.getElementById('auth-retry-btn');
   const signOutBtn = document.getElementById('auth-signout-btn');
+  let busy = false;
 
-  if (typeof window !== 'undefined' && window.location && window.location.search.indexOf('logged_out=1') !== -1) {
+  const params = new URLSearchParams(window.location.search || '');
+  if (params.get('logged_out') === '1') {
     showAlert(alertBox, 'info', 'You have been signed out.');
+  } else if (params.get('reason')) {
+    const reason = params.get('reason');
+    const known = REASON_MESSAGES[reason];
+    showAlert(alertBox, known ? known[0] : 'error', known ? known[1] : denialMessage(reason));
   }
+  if (rememberInput) rememberInput.checked = true;
 
-  function renderSessionPanel(session) {
+  function setPanel(email, state, detail, me) {
     if (!sessionPanel) return;
-    if (session && session.user) {
-      if (sessionEmailEl) {
-        sessionEmailEl.textContent = session.user.email || 'Authenticated User';
-      }
-      sessionPanel.classList.remove('hidden');
-    } else {
-      if (sessionEmailEl) sessionEmailEl.textContent = '--';
+    if (!email) {
       sessionPanel.classList.add('hidden');
-    }
-  }
-
-  // Restore any active Supabase Auth session and listen for auth state updates.
-  getSession().then(function (result) {
-    if (result.ok && result.session) {
-      renderSessionPanel(result.session);
-    } else {
-      renderSessionPanel(null);
-      if (result.expired && result.error) {
-        showAlert(alertBox, 'info', result.error.message);
-      }
-    }
-  });
-
-  onAuthStateChange(function (event, session) {
-    if (event === 'SIGNED_OUT' || !session) {
-      renderSessionPanel(null);
-      if (event === 'SIGNED_OUT') {
-        showAlert(alertBox, 'info', 'You have been signed out.');
-      }
+      if (sessionEmailEl) sessionEmailEl.textContent = '--';
       return;
     }
-    renderSessionPanel(session);
+    sessionPanel.classList.remove('hidden');
+    if (sessionEmailEl) sessionEmailEl.textContent = email;
+    if (badgeEl) {
+      badgeEl.textContent = state === 'active' && me
+        ? (ROLE_LABELS[me.role] || me.role) + ' · Active'
+        : state === 'pending' ? 'Pending activation'
+          : state === 'unavailable' ? 'Verification unavailable' : 'Verifying access…';
+    }
+    if (detailEl) detailEl.textContent = detail || '';
+    if (continueLink) {
+      const show = state === 'active' && me;
+      continueLink.classList.toggle('hidden', !show);
+      if (show) {
+        continueLink.href = homeUrlFor(me);
+        continueLink.textContent = me.role === 'admin' ? 'Continue to Admin Dashboard →' : 'Continue to Member Dashboard →';
+      }
+    }
+    if (retryBtn) retryBtn.classList.toggle('hidden', state !== 'unavailable');
+  }
+
+  /** Verifies the session with the backend and acts on the result. */
+  async function verifyAndRoute(email, redirectWhenActive) {
+    setPanel(email, 'verifying', 'Checking your AIAC account with the backend…');
+    const access = await resolveAccess();
+
+    if (access.state === 'active') {
+      const label = ROLE_LABELS[access.me.role] || access.me.role;
+      if (redirectWhenActive) {
+        setPanel(email, 'active', 'Verified as ' + label + '. Redirecting…', access.me);
+        window.location.replace(homeUrlFor(access.me));
+        return access;
+      }
+      setPanel(email, 'active', 'Verified ' + label + ' account (' + access.me.full_name + ').', access.me);
+      return access;
+    }
+    if (access.state === 'pending') {
+      setPanel(email, 'pending', access.message + ' Protected areas stay locked until an Administrator activates it.');
+      return access;
+    }
+    if (access.state === 'unavailable') {
+      setPanel(email, 'unavailable', 'Your access could not be verified: ' + access.message);
+      return access;
+    }
+    if (access.state === 'denied') {
+      await signOut();
+      setPanel(null);
+      showAlert(alertBox, 'error', access.message);
+      return access;
+    }
+    // signed_out / expired / config
+    setPanel(null);
+    if (access.state === 'expired' || access.state === 'config') showAlert(alertBox, 'info', access.message);
+    return access;
+  }
+
+  // Session restoration: verify an existing SDK session with the backend.
+  getSession().then(function (result) {
+    if (result.ok && result.session && result.session.user) {
+      verifyAndRoute(result.session.user.email || 'Authenticated user', false);
+    } else {
+      setPanel(null);
+      if (result.expired && result.error) showAlert(alertBox, 'info', result.error.message);
+    }
   });
+
+  onAuthStateChange(function (event) {
+    if (event === 'SIGNED_OUT') setPanel(null);
+  });
+
+  if (retryBtn) {
+    retryBtn.addEventListener('click', async function () {
+      const res = await getSession();
+      if (res.ok && res.session && res.session.user) verifyAndRoute(res.session.user.email, false);
+      else setPanel(null);
+    });
+  }
 
   if (signOutBtn) {
     signOutBtn.addEventListener('click', async function () {
       setButtonLoading(signOutBtn, true, 'Signing out...');
       const res = await signOut();
       setButtonLoading(signOutBtn, false, 'Sign Out');
-      renderSessionPanel(null);
-      if (!res.ok && res.error) {
-        showAlert(alertBox, 'error', res.error.message);
-      } else {
-        showAlert(alertBox, 'info', 'You have been signed out.');
-      }
+      setPanel(null);
+      showAlert(alertBox, res.ok ? 'info' : 'error', res.ok ? 'You have been signed out.' : res.error.message);
     });
   }
 
-  if (emailInput) {
-    emailInput.addEventListener('input', function () {
-      hideFieldError('login-email');
-    });
-  }
-
-  if (passwordInput) {
-    passwordInput.addEventListener('input', function () {
-      hideFieldError('login-password');
-    });
-  }
+  if (emailInput) emailInput.addEventListener('input', function () { hideFieldError('login-email'); });
+  if (passwordInput) passwordInput.addEventListener('input', function () { hideFieldError('login-password'); });
 
   form.addEventListener('submit', async function (e) {
     e.preventDefault();
+    if (busy) return;
     hideAlert(alertBox);
 
     const email = emailInput ? emailInput.value.trim() : '';
@@ -185,34 +248,28 @@ function initLoginForm() {
       showFieldError('login-email', 'Please enter a valid email address (e.g. you@bmsit.in).');
       isValid = false;
     }
-
     if (!password) {
       showFieldError('login-password', 'Password is required.');
       isValid = false;
     }
-
     if (!isValid) return;
 
+    busy = true;
     setButtonLoading(submitBtn, true, 'Signing In...');
-    const result = await signIn({ email, password });
-    setButtonLoading(submitBtn, false, 'Member Login →');
-
-    if (!result.ok) {
-      showAlert(
-        alertBox,
-        'error',
-        (result.error && result.error.message) || 'Sign-in failed. Please try again.'
-      );
-      return;
+    try {
+      setRememberSession(!rememberInput || rememberInput.checked);
+      const result = await signIn({ email, password });
+      if (passwordInput) passwordInput.value = '';
+      if (!result.ok) {
+        showAlert(alertBox, 'error', (result.error && result.error.message) || 'Sign-in failed. Please try again.');
+        return;
+      }
+      setButtonLoading(submitBtn, true, 'Verifying access...');
+      await verifyAndRoute((result.user && result.user.email) || email, true);
+    } finally {
+      busy = false;
+      setButtonLoading(submitBtn, false, 'Member Login →');
     }
-
-    if (passwordInput) passwordInput.value = '';
-    renderSessionPanel(result.session || { user: result.user });
-    showAlert(
-      alertBox,
-      'info',
-      'Supabase Auth sign-in succeeded. Backend role and account-status verification (GET /api/v1/auth/me) is not connected yet, so portal access is not granted.'
-    );
   });
 }
 
