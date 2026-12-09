@@ -534,12 +534,12 @@
 
         <div class="border-t border-[#e2e8f0] dark:border-[#1e293b] pt-6">
           <p
-            class="mb-5 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 rounded-md p-3"
+            class="mb-5 text-[11px] leading-relaxed text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-900/60 border border-[#e2e8f0] dark:border-[#1e293b] rounded-md p-3"
           >
-            Privacy and storage: this static demo saves application details in
-            this browser only. They are not sent to AIAC or visible on another
-            device. Do not submit sensitive information here until a secure
-            server-side submission service is connected.
+            Server-side submission: your application is transmitted to the AIAC
+            FastAPI backend and stored securely in the lab's Supabase database
+            for review by AIAC Administrators. You will receive an application
+            reference ID once your submission is confirmed.
           </p>
           <div
             id="application-status"
@@ -551,7 +551,7 @@
             type="submit"
             class="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-md bg-[#091124] text-white hover:bg-[#1e293b] dark:bg-white dark:text-black font-semibold text-xs font-mono dark:hover:bg-[#e2e8f0] transition shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-[#0c1222]"
           >
-            <span>SAVE APPLICATION</span><span aria-hidden="true">→</span>
+            <span>SUBMIT APPLICATION</span><span aria-hidden="true">→</span>
           </button>
         </div>
       </form>
@@ -579,6 +579,7 @@
 
     <script src="assets/js/navbar.js"></script>
     <script src="assets/js/interactions.js"></script>
+    <script src="assets/js/auth/runtime-config.js"></script>
     <script src="assets/js/application-form.js"></script>
   </body>
 </html>

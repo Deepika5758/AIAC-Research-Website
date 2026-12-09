@@ -3,6 +3,7 @@ Test-only helpers: synthetic signing keys, token factory and an in-memory
 account repository. Nothing here is imported by production code.
 """
 
+import dataclasses
 import json
 import time
 from typing import Dict, Optional, Tuple
@@ -133,6 +134,17 @@ class InMemoryAccountRepository:
         if self.fail:
             raise AccountLookupError("synthetic lookup failure")
         return self.account_pods.get(account_id)
+
+    def update_own_department(self, account_id: UUID, auth_user_id: UUID, department):
+        # Mirrors the PostgREST filter: id AND auth_user_id AND status = active.
+        if self.fail or getattr(self, "fail_writes", False):
+            raise AccountLookupError("synthetic write failure")
+        self.writes = getattr(self, "writes", []) + [(account_id, auth_user_id, department)]
+        account = self.accounts.get(auth_user_id)
+        if account is None or account.account_id != account_id or account.account_status != "active":
+            return False
+        self.accounts[auth_user_id] = dataclasses.replace(account, department=department)
+        return True
 
 
 def make_account(auth_user_id: UUID, status: str = "active", roles=("student",), **overrides) -> AccountRecord:

@@ -80,6 +80,14 @@ class AccountRepository(Protocol):
     def get_account_pod(self, account_id: UUID) -> Optional[AccountPod]:
         """Return the account's assigned pod (private association), if any."""
 
+    def update_own_department(self, account_id: UUID, auth_user_id: UUID,
+                              department: Optional[str]) -> bool:
+        """Set department on the caller's own ACTIVE account only.
+
+        Returns False if no row matched (account changed / not active).
+        Raises AccountLookupError if the store cannot be written.
+        """
+
 
 def _as_uuid(value: object) -> Optional[UUID]:
     if value is None:
@@ -192,3 +200,27 @@ class SupabaseAccountRepository:
             return None
         pod = rows[0].get("pods") or {}
         return AccountPod(pod_id=_as_uuid(rows[0]["pod_id"]), pod_badge=pod.get("badge"), pod_name=pod.get("name"))
+
+    def update_own_department(self, account_id: UUID, auth_user_id: UUID,
+                              department: Optional[str]) -> bool:
+        # Self-service write. The row is matched on the account id AND the
+        # verified auth identity AND active status, so it can never touch
+        # another member's row or a pending/suspended/inactive account. Only
+        # the `department` column is ever sent.
+        client = self._client()
+        try:
+            rows = (
+                client.table("user_accounts")
+                .update({"department": department})
+                .eq("id", str(account_id))
+                .eq("auth_user_id", str(auth_user_id))
+                .eq("account_status", "active")
+                .execute()
+            ).data or []
+        except Exception as exc:
+            logger.error("Own profile update failed: %s", type(exc).__name__)
+            raise AccountLookupError("Own profile update failed.") from exc
+        if len(rows) > 1:
+            logger.error("Integrity error: profile update matched multiple accounts.")
+            raise AccountLookupError("Account integrity violation.")
+        return len(rows) == 1

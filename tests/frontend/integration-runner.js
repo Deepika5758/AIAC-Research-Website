@@ -416,6 +416,76 @@
     setSession('student@bmsit.in');
     r = await load('/member/index.html', {}, 390);
     ok(await waitFor(() => unlocked() && text('#member-role-badge') === 'Student') && r.errors.length === 0, 'member mobile: zero page errors');
+
+    // ------------------------------- Member layout (eyebrow / nav cards)
+    const box = (sel) => $(sel).getBoundingClientRect();
+    for (const [width, dark] of [[1280, false], [1280, true], [768, false], [390, false], [390, true]]) {
+      resetMock();
+      setSession('student@bmsit.in');
+      await load('/member/index.html', {}, width);
+      await waitFor(() => unlocked() && /^Welcome, /.test(text('#member-welcome-heading')));
+      D().documentElement.classList.toggle('dark', dark);
+      await sleep(50);
+      const label = width + 'px ' + (dark ? 'dark' : 'light');
+      const eb = box('#member-role-eyebrow'), h1 = box('#member-welcome-heading');
+      ok(text('#member-role-eyebrow') === 'STUDENT PORTAL // VERIFIED SESSION' && eb.width > 60 && eb.bottom <= h1.top + 0.5,
+        'member layout ' + label + ': portal label sits above the welcome heading (no overlap)', JSON.stringify({ eb, h1 }));
+      ok(h1.top - eb.bottom >= 4, 'member layout ' + label + ': spacing between label and heading', h1.top - eb.bottom);
+      const cards = Array.from(D().querySelectorAll('[aria-labelledby="member-links-heading"] .admin-quick-copy strong, [aria-labelledby="member-links-heading"] .admin-quick-copy small'));
+      const wrapped = cards.filter((el) => el.getBoundingClientRect().height > parseFloat(W().getComputedStyle(el).fontSize) * 2.1).map((el) => el.textContent);
+      ok(cards.length === 8 && wrapped.length === 0, 'member layout ' + label + ': research navigation text does not wrap', JSON.stringify(wrapped));
+      // Content sections (and everything inside them) must fit the main column.
+      // Only meaningful when the Tailwind CDN loaded (it is blocked offline).
+      const colRight = $('.admin-main-wrap').getBoundingClientRect().right;
+      const over = Array.from(D().querySelectorAll('#member-main-content > *, #member-main-content > * *'))
+        .filter((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.right > colRight + 1; })
+        .slice(0, 4).map((el) => el.tagName + '#' + el.id + '.' + String(el.className).slice(0, 50) + '@' + Math.round(el.getBoundingClientRect().right));
+      if (W().tailwind) ok(over.length === 0, 'member layout ' + label + ': no content overflows the main column', JSON.stringify({ colRight, over }));
+      else results.push('SKIP member layout ' + label + ': overflow check needs the Tailwind CDN (offline sandbox)');
+      ok(!!$('#member-edit-profile-btn') && $('#member-edit-profile-btn').getBoundingClientRect().width > 0, 'member layout ' + label + ': Edit Profile button visible');
+    }
+
+    // ------------------------------------------- Member Edit Profile
+    resetMock();
+    setSession('student@bmsit.in');
+    r = await load('/member/index.html');
+    await waitFor(() => unlocked() && text('#member-email') === 'student@bmsit.in');
+    ok($('#member-profile-form').classList.contains('hidden'), 'profile: edit form hidden until Edit Profile is clicked');
+    $('#member-edit-profile-btn').click();
+    ok(!$('#member-profile-form').classList.contains('hidden') && $('#member-department-input').value === text('#member-department'),
+      'profile: Edit Profile opens form pre-filled with current department');
+    ok(D().querySelectorAll('#member-profile-form input').length === 1, 'profile: only the Department field is editable');
+    $('#member-department-input').value = '<script>';
+    $('#member-profile-form').requestSubmit();
+    ok(await waitFor(() => /may contain only/.test(text('#member-profile-feedback'))) && $('#member-department-input').getAttribute('aria-invalid') === 'true'
+      && !mockDb().log.some((l) => l.method === 'PATCH'), 'profile: invalid value rejected client-side without a request');
+    $('#member-department-input').value = '  Information   Science and Engineering ';
+    $('#member-profile-form').requestSubmit();
+    ok($('#member-profile-save-btn').disabled && text('#member-profile-save-btn') === 'Saving…', 'profile: loading state while saving');
+    ok(await waitFor(() => text('#member-department') === 'Information Science and Engineering' && /Profile updated/.test(text('#member-profile-feedback'))),
+      'profile: success refreshes displayed department from server response');
+    const patch = mockDb().log.filter((l) => l.method === 'PATCH');
+    ok(patch.length === 1 && patch[0].auth && JSON.stringify(Object.keys(patch[0].body)) === '["department"]',
+      'profile: PATCH sends only department with bearer auth (no user id)', JSON.stringify(patch));
+    ok($('#member-profile-form').classList.contains('hidden') && !$('#member-edit-profile-btn').disabled, 'profile: form closes after save');
+    ok(mockDb().users.find((u) => u.email === 'student@bmsit.in').department === 'Information Science and Engineering', 'profile: value persisted by backend store');
+
+    $('#member-edit-profile-btn').click();
+    $('#member-department-input').value = 'Changed';
+    $('#member-profile-cancel-btn').click();
+    ok($('#member-profile-form').classList.contains('hidden') && text('#member-department') === 'Information Science and Engineering', 'profile: cancel discards edits');
+
+    resetMock();
+    setSession('student@bmsit.in');
+    r = await load('/member/index.html', { profileWriteFails: true });
+    await waitFor(() => unlocked() && text('#member-email') === 'student@bmsit.in');
+    $('#member-edit-profile-btn').click();
+    $('#member-department-input').value = 'Civil Engineering';
+    $('#member-profile-form').requestSubmit();
+    ok(await waitFor(() => /temporarily unavailable/.test(text('#member-profile-feedback'))) && text('#member-department') !== 'Civil Engineering'
+      && !$('#member-profile-form').classList.contains('hidden') && !$('#member-profile-save-btn').disabled,
+      'profile: server error shown, form stays open, display unchanged');
+    ok(r.errors.length === 0, 'profile: zero page errors', JSON.stringify(r.errors));
     resetMock();
   } catch (e) {
     results.push('FAIL EXCEPTION :: ' + e.message + ' ' + e.stack);

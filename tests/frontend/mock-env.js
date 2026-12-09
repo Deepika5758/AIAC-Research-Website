@@ -171,6 +171,16 @@
         pod_scope: me.role === 'admin' ? 'global' : (ap ? 'assigned' : 'none'), pods: [], assigned_pod: ap, permissions: [] });
     }
     if (me.account_status !== 'active') return err(403, 'ACCOUNT_PENDING');
+    if (p === '/api/v1/auth/me' && method === 'PATCH') {
+      // Mirrors the backend allowlist: only `department`, own account only.
+      if (scenario.profileWriteFails) return err(503, 'AUTH_UNAVAILABLE', 'Profile service is temporarily unavailable.');
+      if (!body || typeof body !== 'object' || Object.keys(body).some(function (k) { return k !== 'department'; })) {
+        return err(422, 'PROFILE_FIELD_NOT_EDITABLE', 'Only these profile fields can be edited: department.');
+      }
+      me.department = body.department;
+      save(d);
+      return handle(url, { headers: init.headers });
+    }
     if (me.role !== 'admin') return err(403, 'INSUFFICIENT_ROLE', 'Insufficient role.');
 
     function idem(action, target, result) {

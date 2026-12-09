@@ -1146,7 +1146,8 @@
   text-transform: uppercase;
 }
 
-.admin-eyebrow span {
+.admin-eyebrow > span[aria-hidden="true"] {
+  flex-shrink: 0;
   width: 0.4rem;
   height: 0.4rem;
   border-radius: 50%;
@@ -1562,6 +1563,12 @@
   margin-top: 0.12rem;
   color: var(--admin-text-muted);
   font-size: 0.62rem;
+}
+
+/* Cards without a leading .admin-quick-icon (e.g. Member Research Navigation):
+   drop the 2rem icon column so the copy uses the full card width. */
+.admin-quick-action.admin-quick-action-no-icon {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .admin-quick-arrow {

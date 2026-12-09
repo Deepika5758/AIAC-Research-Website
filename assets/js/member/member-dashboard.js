@@ -18,7 +18,7 @@
  */
 
 import { requireActiveMember, ROLE_LABELS, handleAuthFailure } from '../auth/session-guard.js';
-import { fetchMe } from '../auth/api-client.js';
+import { fetchMe, updateMyProfile } from '../auth/api-client.js';
 import { signOut } from '../auth/auth-service.js';
 
 const ROLE_WELCOME = {
@@ -131,6 +131,7 @@ function initLayoutControls() {
 }
 
 function renderMemberProfile(me) {
+  currentProfile = me;
   const roleLabel = ROLE_LABELS[me.role] || me.role;
   const welcome = ROLE_WELCOME[me.role] || {
     eyebrow: 'INSTITUTIONAL MEMBER PORTAL',
@@ -236,6 +237,130 @@ function renderMemberProfile(me) {
   }
 }
 
+// ------------------------------------------------------------------------------
+// Edit Profile (self-service). The server is authoritative: PATCH
+// /api/v1/auth/me accepts ONLY `department`, identifies the account from the
+// access token, and rejects every other field. Client checks below only give
+// faster feedback; they are not a security boundary.
+// ------------------------------------------------------------------------------
+
+const DEPARTMENT_MAX = 120;
+const DEPARTMENT_PATTERN = /^[\p{L}\p{N}](?:[\p{L}\p{N} .,&()\/'-]*[\p{L}\p{N}.)])?$/u;
+let currentProfile = null;
+let profileSaving = false;
+
+function normaliseDepartment(raw) {
+  return String(raw || '').split(/\s+/).filter(Boolean).join(' ');
+}
+
+function validateDepartment(value) {
+  if (!value) return '';
+  if (value.length > DEPARTMENT_MAX) return 'Department must be at most ' + DEPARTMENT_MAX + ' characters.';
+  if (!DEPARTMENT_PATTERN.test(value)) {
+    return "Department may contain only letters, digits, spaces and . , & ( ) / ' - (starting with a letter or digit).";
+  }
+  return '';
+}
+
+function setProfileFeedback(kind, message) {
+  const el = document.getElementById('member-profile-feedback');
+  if (!el) return;
+  const styles = {
+    success: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300',
+    error: 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300',
+    info: 'border-[#e2e8f0] bg-[#f8fafc] text-[#334155] dark:border-[#1e293b] dark:bg-[#060913] dark:text-[#cbd5e1]'
+  };
+  el.className = 'text-xs rounded-md px-3 py-2 border ' + (styles[kind] || styles.info);
+  el.textContent = message || '';
+  el.classList.toggle('hidden', !message);
+  el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+}
+
+function setProfileEditing(editing) {
+  const form = document.getElementById('member-profile-form');
+  const btn = document.getElementById('member-edit-profile-btn');
+  const input = document.getElementById('member-department-input');
+  if (!form || !btn) return;
+  form.classList.toggle('hidden', !editing);
+  btn.setAttribute('aria-expanded', editing ? 'true' : 'false');
+  btn.disabled = editing;
+  if (editing && input) {
+    input.value = (currentProfile && currentProfile.department) || '';
+    input.removeAttribute('aria-invalid');
+    input.focus();
+  }
+}
+
+function setProfileSaving(saving) {
+  profileSaving = saving;
+  const save = document.getElementById('member-profile-save-btn');
+  const cancel = document.getElementById('member-profile-cancel-btn');
+  const input = document.getElementById('member-department-input');
+  if (save) {
+    save.disabled = saving;
+    save.textContent = saving ? 'Saving…' : 'Save Changes';
+  }
+  if (cancel) cancel.disabled = saving;
+  if (input) input.readOnly = saving;
+  const form = document.getElementById('member-profile-form');
+  if (form) form.setAttribute('aria-busy', saving ? 'true' : 'false');
+}
+
+async function submitProfile(event) {
+  event.preventDefault();
+  if (profileSaving) return;
+  const input = document.getElementById('member-department-input');
+  const department = normaliseDepartment(input ? input.value : '');
+  const problem = validateDepartment(department);
+  if (problem) {
+    if (input) {
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+    }
+    setProfileFeedback('error', problem);
+    return;
+  }
+  if (input) input.removeAttribute('aria-invalid');
+  if (currentProfile && (currentProfile.department || '') === department) {
+    setProfileEditing(false);
+    setProfileFeedback('info', 'No changes to save.');
+    return;
+  }
+
+  setProfileFeedback('', '');
+  setProfileSaving(true);
+  try {
+    // Server returns the refreshed profile read back from the database.
+    const me = await updateMyProfile({ department: department || null });
+    renderMemberProfile(me);
+    setProfileEditing(false);
+    setProfileFeedback('success', 'Profile updated. Department saved to your institutional account.');
+  } catch (err) {
+    if (handleAuthFailure(err)) return;
+    setProfileFeedback('error', (err && err.message) || 'Unable to update your profile. Please try again.');
+  } finally {
+    setProfileSaving(false);
+  }
+}
+
+function initProfileEditor() {
+  const btn = document.getElementById('member-edit-profile-btn');
+  const form = document.getElementById('member-profile-form');
+  const cancel = document.getElementById('member-profile-cancel-btn');
+  if (btn) btn.addEventListener('click', () => { setProfileFeedback('', ''); setProfileEditing(true); });
+  if (cancel) cancel.addEventListener('click', () => {
+    setProfileEditing(false);
+    setProfileFeedback('', '');
+    if (btn) btn.focus();
+  });
+  if (form) {
+    form.addEventListener('submit', submitProfile);
+    form.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !profileSaving && cancel) cancel.click();
+    });
+  }
+}
+
 function setLoading(isLoading) {
   const el = document.getElementById('member-loading-state');
   if (el) el.classList.toggle('hidden', !isLoading);
@@ -270,6 +395,7 @@ async function initMemberDashboard() {
   if (!me) return;
 
   renderMemberProfile(me);
+  initProfileEditor();
 
   const refreshBtn = document.getElementById('member-refresh-btn');
   const retryBtn = document.getElementById('member-error-retry-btn');

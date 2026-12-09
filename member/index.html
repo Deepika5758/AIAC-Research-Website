@@ -252,7 +252,12 @@
                 <p class="admin-card-kicker">Verified Identity</p>
                 <h2 id="member-profile-heading" class="admin-card-title">Account &amp; Role Profile</h2>
               </div>
-              <span id="member-status-badge" class="admin-badge admin-badge-active">--</span>
+              <div class="flex items-center gap-2 shrink-0">
+                <span id="member-status-badge" class="admin-badge admin-badge-active">--</span>
+                <button type="button" id="member-edit-profile-btn" class="admin-btn admin-btn-secondary admin-btn-sm font-mono text-[11px]" aria-controls="member-profile-form" aria-expanded="false">
+                  Edit Profile
+                </button>
+              </div>
             </div>
 
             <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -278,9 +283,30 @@
               </div>
               <div>
                 <dt class="text-[#64748b] font-mono uppercase text-[10px]">Department</dt>
-                <dd id="member-department" class="text-[#091124] dark:text-white mt-0.5">--</dd>
+                <dd id="member-department" class="text-[#091124] dark:text-white mt-0.5 break-words">--</dd>
               </div>
             </dl>
+
+            <!-- Edit Profile (self-service). Only Department is editable; the
+                 backend (PATCH /api/v1/auth/me) enforces the allowlist. -->
+            <form id="member-profile-form" class="hidden space-y-3 pt-4 border-t border-[#e2e8f0] dark:border-[#1e293b]" novalidate>
+              <div>
+                <label for="member-department-input" class="block text-[#64748b] font-mono uppercase text-[10px]">Department</label>
+                <input id="member-department-input" name="department" type="text" maxlength="120" autocomplete="off"
+                  aria-describedby="member-department-hint"
+                  class="mt-1.5 w-full rounded-md border border-[#cbd5e1] dark:border-[#334155] bg-white dark:bg-[#070b14] px-3 py-2 text-sm text-[#091124] dark:text-white placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="e.g. Computer Science and Engineering" />
+                <p id="member-department-hint" class="mt-1.5 text-[11px] text-[#64748b] dark:text-[#94a3b8] leading-relaxed">
+                  Up to 120 characters: letters, digits, spaces and . , &amp; ( ) / ' -. Leave empty to clear.
+                  Name, email, USN / Employee ID, role, status, pod and permissions are managed by AIAC administrators.
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="submit" id="member-profile-save-btn" class="admin-btn admin-btn-primary admin-btn-sm font-mono text-[11px]">Save Changes</button>
+                <button type="button" id="member-profile-cancel-btn" class="admin-btn admin-btn-secondary admin-btn-sm font-mono text-[11px]">Cancel</button>
+              </div>
+            </form>
+            <p id="member-profile-feedback" class="hidden text-xs rounded-md px-3 py-2 border" role="status" aria-live="polite"></p>
           </article>
 
           <!-- Assigned Research Pod Card -->
@@ -332,28 +358,28 @@
             <h2 id="member-links-heading" class="admin-card-title">Research Navigation</h2>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <a href="../pods.html" class="admin-quick-action">
+            <a href="../pods.html" class="admin-quick-action admin-quick-action-no-icon">
               <span class="admin-quick-copy">
                 <strong>Research Pods</strong>
                 <small>View all AIAC research pods</small>
               </span>
               <span class="admin-quick-arrow" aria-hidden="true">→</span>
             </a>
-            <a href="../projects.html" class="admin-quick-action">
+            <a href="../projects.html" class="admin-quick-action admin-quick-action-no-icon">
               <span class="admin-quick-copy">
                 <strong>Projects</strong>
                 <small>Explore research projects</small>
               </span>
               <span class="admin-quick-arrow" aria-hidden="true">→</span>
             </a>
-            <a href="../publications.html" class="admin-quick-action">
+            <a href="../publications.html" class="admin-quick-action admin-quick-action-no-icon">
               <span class="admin-quick-copy">
                 <strong>Publications</strong>
                 <small>Outputs &amp; published papers</small>
               </span>
               <span class="admin-quick-arrow" aria-hidden="true">→</span>
             </a>
-            <a href="../reproducibility.html" class="admin-quick-action">
+            <a href="../reproducibility.html" class="admin-quick-action admin-quick-action-no-icon">
               <span class="admin-quick-copy">
                 <strong>Resources</strong>
                 <small>Reproducibility &amp; lab guides</small>
@@ -387,6 +413,7 @@
     </div>
   </div>
 
+  <script src="../assets/js/auth/runtime-config.js"></script>
   <script type="module" src="../assets/js/member/member-dashboard.js"></script>
 </body>
 </html>

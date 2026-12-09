@@ -156,6 +156,18 @@ export function fetchMe() {
   return apiRequest('/api/v1/auth/me');
 }
 
+/**
+ * PATCH /api/v1/auth/me - update the caller's OWN editable profile fields.
+ * Only `department` is accepted by the backend; the account is identified
+ * solely by the access token, never by an ID in the body.
+ */
+export function updateMyProfile(fields) {
+  return apiRequest('/api/v1/auth/me', {
+    method: 'PATCH',
+    body: { department: fields && fields.department != null ? String(fields.department) : null }
+  });
+}
+
 /** Unauthenticated GET /health (used for diagnostics only). */
 export function fetchHealth() {
   return apiRequest('/health', { auth: false, timeoutMs: 5000 });
